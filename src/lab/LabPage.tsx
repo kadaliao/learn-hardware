@@ -12,6 +12,7 @@ import { Bench } from './Bench'
 import { CodeEditor } from './CodePane'
 import { CaseGuide, Guide } from './Guide'
 import { Inspector } from './Inspector'
+import { Senses } from './Senses'
 import { Meter, PhonePane, ScopePane, SerialPane, sound, SoundOut, WatchPane } from './Instruments'
 import { FreeGuide, loadBench, saveBench } from './FreeGuide'
 import { RealSheet } from './RealSheet'
@@ -80,8 +81,8 @@ export default function LabPage({ labId, caseId }: { labId?: string; caseId?: st
         <div className="stage">
           <Bench placing={placing} onPlaced={() => {}} />
           {S.running && <div className="amps"><span className="num">{fmtA(hasMcu ? S.sim?.mA ?? 0 : batt(S.sim))}</span> {hasMcu ? '整板电流' : '电池电流'}{S.sim?.sleeping ? '，正在睡眠' : ''}</div>}
-          <Inspector /><Meter /><Doctor onCode={() => setPane('code')} />
-          {S.toast && <div className="toast" role="status">{S.toast.text}</div>}
+          <Meter />
+          <div className="dock"><Inspector /><Doctor onCode={() => setPane('code')} />{S.toast && <div className="toast" role="status">{S.toast.text}</div>}</div>
         </div>
         <Tray onPlacing={setPlacing} want={want} open={tray} onToggle={() => setTray(!tray)} />
       </section>
@@ -98,7 +99,7 @@ export default function LabPage({ labId, caseId }: { labId?: string; caseId?: st
       </aside>}
 
       <div className="mtabs" role="tablist" aria-label="面板">{([['guide', '步骤'], ['parts', '元件'], ...(hasCode ? [['code', '代码'], ['tools', '仪器']] : [])] as [typeof pane, string][]).map(([k, n]) => <button key={k} role="tab" aria-selected={pane === k} onClick={() => setPane(k)}>{n}</button>)}</div>
-      <SoundOut />
+      <SoundOut /><Senses />
       {real && <RealSheet circuit={S.circuit} code={hasCode ? S.code : null} lab={lab} onClose={() => setReal(false)} />}
     </main>
   )

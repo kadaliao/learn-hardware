@@ -25,6 +25,7 @@ export function autoPlace(c: Circuit, type: string): Inst | null {
   if (d.kind === 'module') {
     const boxes = c.parts.filter(p => !onBoard(p)).map(p => ({ x: p.x, y: p.y, w: PARTS[p.type].w, h: PARTS[p.type].h }))
     const spots: P2[] = []
+    if (type === 'camera') spots.push({ x: -14, y: 5 })
     for (let x = 0; x <= 30; x += 2) spots.push({ x, y: -3 - d.h })
     for (let y = -4; y < 24; y += 2) spots.push({ x: 35, y })
     for (let y = -4; y < 24; y += 2) spots.push({ x: -5 - d.w, y })

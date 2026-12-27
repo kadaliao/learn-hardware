@@ -1,3 +1,4 @@
+import type { Frame } from '../engine/sim'
 import { useEffect, useRef, useState } from 'react'
 import { ROUTER } from '../engine/net'
 import { CodeEditor } from './CodePane'
@@ -122,9 +123,19 @@ function sanitize(html: string): string {
   d.querySelectorAll('script,iframe,object,embed,link,meta,base').forEach(n => n.remove())
   const css = [...d.querySelectorAll('style')].map(s => s.textContent).join('\n').replace(/\bbody\b|\bhtml\b/g, '.pg')
   d.querySelectorAll('style').forEach(n => n.remove())
+  d.querySelectorAll('img').forEach(n => { n.setAttribute('data-src', n.getAttribute('src') ?? ''); n.removeAttribute('src'); n.removeAttribute('srcset') })
   d.querySelectorAll('*').forEach(n => { for (const a of [...n.attributes]) if (/^on/i.test(a.name) || /^\s*javascript:/i.test(a.value)) n.removeAttribute(a.name) })
   return `<style>.pg{font:15px system-ui;padding:14px;color:#23244a;min-height:100%;box-sizing:border-box}${css}</style><div class="pg" style="${(d.body.getAttribute('style') ?? '').replace(/"/g, '')}">${d.body.innerHTML}</div>`
 }
+/** 板子送来的照片，变成手机能显示的图。点一下放大，再点一下还原 */
+function show(img: HTMLImageElement, f: Frame | undefined) {
+  if (!f || f.fmt !== 4 || f.torn) { img.alt = f?.torn ? '照片花了：检查引脚表' : '这不是一张能显示的照片'; img.classList.add('bad'); return }
+  const c = document.createElement('canvas'); c.width = f.w; c.height = f.h
+  c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(f.rgba()), f.w, f.h), 0, 0)
+  img.src = c.toDataURL('image/jpeg', 0.9); img.alt = `板子拍的照片，${f.w}×${f.h}`; img.title = '点一下放大'
+  img.addEventListener('click', () => img.classList.toggle('big'))
+}
+const PHOTO = '<style>img{max-width:100%;cursor:zoom-in}img.big{width:330%!important;max-width:none;cursor:zoom-out}img.bad{display:block;padding:26px 14px;background:#e6e7ef}</style>'
 export function PhonePane() {
   const L = useLab()
   const [app, setApp] = useState<'web' | 'mqtt' | 'cloud'>('web')
@@ -146,8 +157,10 @@ export function PhonePane() {
     if (r.type === 'error') { setSt('err'); setMsg(r.body); return }
     setSt('ok')
     const root = host.current!.shadowRoot ?? host.current!.attachShadow({ mode: 'open' })
-    if (r.type.includes('html')) root.innerHTML = sanitize(r.body)
+    if (r.type.includes('html')) root.innerHTML = PHOTO + sanitize(r.body)
+    else if (r.type.startsWith('image/')) { root.innerHTML = PHOTO + '<img width="100%">'; show(root.querySelector('img')!, r.img) }
     else { root.innerHTML = '<pre style="font:14px ui-monospace,monospace;padding:14px;white-space:pre-wrap;margin:0"></pre>'; root.querySelector('pre')!.textContent = r.body }
+    for (const i of root.querySelectorAll<HTMLImageElement>('img[data-src]')) void s.net.request('GET', new URL(i.dataset.src!, full).href, s.time * 1e6).then(q => show(i, q.img))
     root.querySelectorAll('a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); go(a.getAttribute('href') ?? '/') }))
     root.querySelectorAll('form').forEach(f => f.addEventListener('submit', e => { e.preventDefault(); const q = new URLSearchParams(new FormData(f) as any).toString(), act = f.getAttribute('action') || '/'; if ((f.getAttribute('method') ?? 'get').toLowerCase() === 'post') go(act, 'POST', q); else go(act + (q ? '?' + q : '')) }))
     root.querySelectorAll('input[type=range]').forEach(i => i.addEventListener('change', () => (i as HTMLInputElement).form?.requestSubmit()))

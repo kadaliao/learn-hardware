@@ -6,13 +6,18 @@ import { Solver } from './circuit'
 import { Net } from './net'
 import { nodeOf, Nets } from './netlist'
 import { PARTS } from './parts'
+import { grey, hear, paint } from './senses'
 import type { Circuit, Inst, PartDef, PartState } from './types'
 
 export type Alert = { id: string; level: 'info' | 'warn' | 'danger'; title: string; text: string; part?: string; line?: number }
 export type PartRT = { inst: Inst; def: PartDef; st: PartState }
-type Pin = { num: number; mode: number; out: number; hz: number; duty: number; pwm: boolean; servo: number; f: number; node: number; net: string | null; i: number; hot: number; dead: boolean; noise: number; last: number; toneOff: number; riseAt: number; freq: number; bits: number }
+type Pin = { clk?: boolean; num: number; mode: number; out: number; hz: number; duty: number; pwm: boolean; servo: number; f: number; node: number; net: string | null; i: number; hot: number; dead: boolean; noise: number; last: number; toneOff: number; riseAt: number; freq: number; bits: number }
 
 export const DT = 1e-4
+/** 摄像头座在板子里接好的引脚（CAMERA_MODEL_WROVER_KIT），插上摄像头就不能再派别的用场 */
+export const CAM_PINS = { pin_pwdn: -1, pin_reset: -1, pin_xclk: 21, pin_sccb_sda: 26, pin_sccb_scl: 27, pin_d7: 35, pin_d6: 34, pin_d5: 39, pin_d4: 36, pin_d3: 19, pin_d2: 18, pin_d1: 5, pin_d0: 4, pin_vsync: 25, pin_href: 23, pin_pclk: 22 }
+export type Frame = { w: number; h: number; fmt: number; torn: boolean; rgba: () => Uint8ClampedArray }
+type Eye = { w: number; h: number; fmt: number; q: number; latest: boolean; count: number; out: number; torn: boolean; last: number; free: number }
 const ESP_ADC1 = new Set([32, 33, 34, 35, 36, 39]), ESP_ADC2 = new Set([0, 2, 4, 12, 13, 14, 15, 25, 26, 27])
 
 export function pinNumber(type: string, id: string): number {
@@ -152,7 +157,7 @@ export class Sim {
         s.i(n5, -1, s.v(n5) > 0.5 ? st.i3 : 0)
         const active = this.powered && !this.sleeping
         if (uno) s.g(n5, -1, active ? 0.045 / 5 : 1e-5)
-        else s.g(n3, -1, this.sleeping ? 1e-5 / 3.3 : active ? ((this.net.up(this.time * 1e6) || this.net.ssid ? 0.11 + spike : 0.045) / 3.3) : 1e-5)
+        else s.g(n3, -1, this.sleeping ? 1e-5 / 3.3 : active ? (((this.net.up(this.time * 1e6) || this.net.ssid ? 0.11 + spike : 0.045) + (this.eye ? 0.09 : 0)) / 3.3) : 1e-5)
       },
       commit: s => {
         spike = !uno && this.net.ssid && Math.floor(this.time * 1000) % 100 < 6 ? 0.16 : 0
@@ -185,6 +190,7 @@ export class Sim {
         stamp: s => {
           const nv = uno ? n5 : n3
           if (p.dead || !this.powered) { s.g(p.node, -1, 1e-8); return }
+          if (p.clk) { s.source(p.node, -1, s.v(nv) / 2, RO); return }
           if (p.mode === 1) { if (p.f > 0) s.g(nv, p.node, p.f / RO); if (p.f < 1) s.g(p.node, -1, (1 - p.f) / RO); return }
           const vcc = s.v(nv)
           s.g(p.node, -1, 1.2e-8); s.i(-1, p.node, 1.2e-8 * vcc * p.noise)
@@ -214,7 +220,7 @@ export class Sim {
     this.alert('brownout', 'warn', '供电不足，板子重启了', `电压被大电流设备拉低到了 ${(uno ? this.mcu!.st.v5 : this.mcu!.st.v3).toFixed(1)}V。马达、舵机、灯带应该用独立电源供电，并且与板子共地。`, this.mcu!.inst.id)
     this.vm = null; this.bootAt = this.time + 0.4; this.resetPins(); this.net.reset()
   }
-  private resetPins() { for (const p of this.pins.values()) { p.mode = 0; p.out = 0; p.pwm = false; p.servo = 0; p.f = 0; p.hz = 0; p.freq = 0; p.bits = 8 } this.trains = []; this.isrs.clear(); this.dirty = true; this.serialBaud = 0; this.i2c = { sda: 21, scl: 22, on: false } }
+  private resetPins() { for (const p of this.pins.values()) { p.mode = 0; p.out = 0; p.pwm = false; p.servo = 0; p.f = 0; p.hz = 0; p.freq = 0; p.bits = 8; p.clk = false } this.trains = []; this.eye = null; this.isrs.clear(); this.dirty = true; this.serialBaud = 0; this.i2c = { sda: 21, scl: 22, on: false } }
 
   private boot() {
     if (!this.mod) return
@@ -270,7 +276,7 @@ export class Sim {
       if (n >= 34 && mode !== 0) { this.alert('inonly' + n, 'warn', `GPIO ${n} 只能当输入`, mode === 1 ? '34、35、36、39 这四个引脚内部没有输出电路，点不亮任何东西。换成 25、26、27、32、33 等引脚。' : '34、35、36、39 内部没有上拉和下拉电阻，需要自己在外面接一个。', undefined, this.vm?.line); if (mode === 1) return; mode = 0 }
     }
     if (mode === 3 && this.board === 'uno') return
-    p.mode = mode; p.pwm = false; p.f = p.out; this.dirty = true
+    p.mode = mode; p.pwm = false; p.clk = false; p.f = p.out; this.dirty = true
   }
   digitalWrite(n: number, v: number) {
     const p = this.pin(n)
@@ -339,6 +345,8 @@ export class Sim {
   }
   ledc(n: number, hz: number, bits: number) { const p = this.pin(n); if (p) { p.freq = hz; p.bits = bits; p.mode = 1 } }
   ledcWrite(n: number, d: number) { const p = this.pin(n); if (!p) return; if (!p.freq) { this.alert('ledc' + n, 'warn', '还没有 ledcAttach', `先在 setup() 里写 ledcAttach(${n}, 5000, 8);`); return } this.setPwm(n, d / (2 ** p.bits - 1), Math.min(p.freq, 5000)) }
+  /** 一刻不停的高速时钟，比仿真的一步还快，按平均值算：一半的电压 */
+  clock(n: number) { const p = this.pin(n); if (p) { this.pinMode(n, 1); p.clk = true; p.f = 0.5 } }
   tone(n: number, hz: number, ms?: number) {
     const p = this.pin(n)
     if (!p) return
@@ -403,6 +411,53 @@ export class Sim {
     if (!any.st.powered) return this.alert('oled-power', 'warn', '屏幕没有通电', '检查 OLED 的 VCC 和 GND。', any.inst.id)
     if (any.inst.props.addr !== d.addr) this.alert('oled-addr', 'warn', '屏幕的 I²C 地址对不上', `代码在呼叫 0x${d.addr.toString(16).toUpperCase()}，这块屏幕的地址是 0x${any.inst.props.addr.toString(16).toUpperCase()}。真机上可以用“I²C 扫描器”程序查出地址。`, any.inst.id)
     else this.alert('oled-wire', 'warn', '屏幕没有回应', `检查 SDA 和 SCL 两根线，在${this.board === 'uno' ? ' UNO 上是 A4（SDA）和 A5（SCL）' : ' ESP32 上默认是 GPIO 21（SDA）和 22（SCL）'}。`, any.inst.id)
+  }
+  /** I²S 麦克风：三根线都对上了，才取得到声音；对不上就是一串 0，和真机一样 */
+  micRead(o: { bclk: number; ws: number; din: number; slot: number; rate: number }, from: number, n: number): number[] {
+    const none = () => new Array(n).fill(0), net = (p: number) => this.pins.get(p)?.net ?? null, m = this.partsOf('mic')[0]
+    if (!m) { this.alert('mic-none', 'warn', '没有找到麦克风', '代码在听声音，但台面上还没有麦克风。', undefined, this.vm?.line); return none() }
+    const on = (pin: string, p: number) => { const t = net(p); return !!t && this.linked(m.inst.id + '.' + pin, t) }
+    if (on('sck', o.ws) && on('ws', o.bclk)) { this.alert('mic-swap', 'warn', 'SCK 和 WS 接反了', '一根打拍子，一根换左右，对调过来就好。', m.inst.id); return none() }
+    const miss = ([['sck', o.bclk, 'SCK（打拍子）'], ['ws', o.ws, 'WS（换左右）'], ['sd', o.din, 'SD（送数据）']] as const).find(([k, p]) => !on(k, p))
+    if (miss) { this.alert('mic-wire', 'warn', '麦克风读出来全是 0', `代码说 ${miss[2]} 在 ${miss[1]} 号引脚，可那里没有接到麦克风。setPins 的顺序是：SCK、WS、喇叭、SD。`, m.inst.id); return none() }
+    if (!m.st.powered) { this.alert('mic-power', 'warn', '麦克风没有通电', 'VDD 接 3.3V，GND 接 GND。', m.inst.id); return none() }
+    if (!(o.slot & (m.st.right ? 2 : 1))) { this.alert('mic-side', 'warn', '听错了边，读出来全是 0', `L/R 接的是${m.st.right ? ' 3.3V，它在右声道说话' : ' GND，它在左声道说话'}，代码却在听另一边。改接 L/R，或者改代码里的声道。`, m.inst.id); return none() }
+    m.st.read += n
+    return hear(m.inst.props.src, from, n, o.rate, m.st.clapAt)
+  }
+
+  /* ————— 摄像头 ————— */
+  eye: Eye | null = null
+  /** 返回 ESP-IDF 的错误码，0 是成功 */
+  eyeOpen(c: Record<string, number>, size: [number, number]): number {
+    const m = this.partsOf('camera')[0], P: Record<string, number> = CAM_PINS
+    if (this.eye) return 0x103
+    if (!m) { this.alert('cam-none', 'warn', '没有找到摄像头', '代码在找摄像头，但台面上还没有。从元件盒里拿一个。'); return 0x105 }
+    if (!m.inst.props.seat) { this.alert('cam-seat', 'warn', '板子找不到摄像头，报了 0x105', '最常见的原因是排线没插紧。先断电，掀起卡扣，把排线平着推到底，再扣回去。', m.inst.id); return 0x105 }
+    const bad = Object.keys(P).filter(k => (c[k] ?? 0) !== P[k])
+    if (bad.length) this.alert('cam-pins', 'warn', '引脚表和这块板子对不上', `${bad[0]} 应该是 ${P[bad[0]]}，代码里写的是 ${c[bad[0]] ?? 0}。摄像头座在板子里已经接死了，照厂家给的表抄就行。`, m.inst.id)
+    if (bad.some(k => /xclk|sccb|pwdn|reset/.test(k))) return 0x105
+    if (![0, 3, 4].includes(c.pixel_format)) return 0x106
+    this.eye = { w: size[0], h: size[1], fmt: c.pixel_format, q: Math.max(4, c.jpeg_quality || 12), latest: c.grab_mode === 1, count: Math.max(1, c.fb_count), out: 0, torn: bad.length > 0, last: -1, free: this.vm?.now ?? 0 }
+    m.st.on = true
+    return 0
+  }
+  /** 取一张照片。数字表示还要等多少微秒 */
+  eyeShot(now: number): Uint8Array | number {
+    const e = this.eye!, gap = e.w <= 400 ? 40000 : e.w <= 800 ? 80000 : 160000, m = this.partsOf('camera')[0]
+    // 总是给最新的一张；或者先把上次还回来的空位拍满，那张可能已经旧了
+    const k = e.latest ? Math.floor(now / gap) : Math.ceil(e.free / gap)
+    if (k <= e.last || k * gap > now) return Math.max(k, e.last + 1) * gap - now
+    e.last = k; e.out++
+    const t = (k * gap) / 1e6, view = m?.inst.props.view ?? 'dark', jpeg = e.fmt === 4, live = view === 'live' ? paint('live', t, e.w, e.h) : null, { w, h } = e
+    const rgba = () => live ?? paint(view, t, w, h, jpeg)
+    const buf = jpeg ? new Uint8Array(Math.round(w * h * 0.1 * (12 / e.q) ** 0.6 * (0.96 + ((k * 7) % 9) / 100))) : e.fmt === 3 ? grey(rgba()) : new Uint8Array(w * h * 2)
+    if (jpeg) { buf[0] = 0xff; buf[1] = 0xd8; buf[buf.length - 2] = 0xff; buf[buf.length - 1] = 0xd9 }
+    else if (e.fmt === 0) { const p = rgba(); for (let i = 0; i < w * h; i++) { const v = ((p[i * 4] >> 3) << 11) | ((p[i * 4 + 1] >> 2) << 5) | (p[i * 4 + 2] >> 3); buf[i * 2] = v >> 8; buf[i * 2 + 1] = v & 255 } }
+    if (e.torn) for (let i = 0; i < buf.length; i++) buf[i] ^= (i * 89) & 0xb4
+    if (m) { m.st.shots = (m.st.shots ?? 0) + 1; m.st.w = w; m.st.h = h }
+    ;(buf as any).frame = { w, h, fmt: e.fmt, torn: e.torn, rgba } satisfies Frame
+    return buf
   }
   neoShow(o: any) {
     const p = this.pins.get(o.pin)

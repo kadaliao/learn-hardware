@@ -59,7 +59,11 @@ const common = (a: T[]): T => {
 
 const f = (ret: FnSpec['ret'], fn: FnSpec['fn'], min?: number, max = min, extra: Partial<FnSpec> = {}): FnSpec => ({ ret, fn, min, max, ...extra })
 const math = (fn: (x: number) => number): FnSpec => f(D, (_, [x]) => fn(x), 1)
-const esp = { boards: 'esp32' }
+const esp = { boards: 'esp32' }, cam = { boards: 'esp32', header: 'esp_camera.h' }
+/** camera_config_t 的成员，顺序和官方头文件一致 */
+const CAM_CFG = ['pin_pwdn', 'pin_reset', 'pin_xclk', 'pin_sccb_sda', 'pin_sccb_scl', 'pin_d7', 'pin_d6', 'pin_d5', 'pin_d4', 'pin_d3', 'pin_d2', 'pin_d1', 'pin_d0', 'pin_vsync', 'pin_href', 'pin_pclk', 'xclk_freq_hz', 'ledc_timer', 'ledc_channel', 'pixel_format', 'frame_size', 'jpeg_quality', 'fb_count', 'fb_location', 'grab_mode', 'sccb_i2c_port', 'jpeg_buffer_size']
+const CAM_SIZES: [string, number, number][] = [['96X96', 96, 96], ['QQVGA', 160, 120], ['128X128', 128, 128], ['QCIF', 176, 144], ['HQVGA', 240, 176], ['240X240', 240, 240], ['QVGA', 320, 240], ['320X320', 320, 320], ['CIF', 400, 296], ['HVGA', 480, 320], ['VGA', 640, 480], ['SVGA', 800, 600], ['XGA', 1024, 768], ['HD', 1280, 720], ['SXGA', 1280, 1024], ['UXGA', 1600, 1200]]
+const CAM_SIZE = CAM_SIZES.map(([, w, h]) => [w, h] as [number, number])
 
 const fns: Record<string, FnSpec> = {
   pinMode: f(V, (vm, [p, m]) => vm.hal.pinMode(p, m), 2, 2, { tip: '写成 pinMode(引脚, OUTPUT);' }),
@@ -118,6 +122,21 @@ const fns: Record<string, FnSpec> = {
   ledcWrite: f(B, (vm, [p, d]) => { vm.hal.ledcWrite(p, d); return 1 }, 2, 2, esp),
   ledcWriteTone: f(U32, (vm, [p, hz]) => { vm.hal.tone(p, hz); return hz }, 2, 2, esp),
   ledcDetach: f(B, (vm, [p]) => { vm.hal.digitalWrite(p, 0); return 1 }, 1, 1, esp),
+  psramFound: f(B, vm => (vm.hal.partsOf('camera').length ? 1 : 0), 0, 0, esp),
+  esp_camera_init: f(I32, (vm, [p]) => {
+    const c = Object.fromEntries(CAM_CFG.map((k, i) => [k, p.a[p.i][i]])), r = vm.hal.eyeOpen(c, CAM_SIZE[c.frame_size] ?? [320, 240])
+    vm.sleep(r ? 120000 : 300000)
+    return r
+  }, 1, 1, { ...cam, tip: '写成 esp_camera_init(&config)，前面的 & 不能少' }),
+  esp_camera_deinit: f(I32, vm => { vm.hal.eye = null; return 0 }, 0, 0, cam),
+  esp_camera_fb_get: f({ k: 'ptr', of: { k: 'struct', name: 'camera_fb_t' } }, vm => {
+    const e = vm.hal.eye
+    if (!e) { vm.hint('cam-init', '摄像头还没有打开', '先调用 esp_camera_init(&config)，返回 ESP_OK 才能拍照。'); return 0 }
+    if (e.out >= e.count) { vm.hint('cam-return', '照片没有还回去，拿不到下一张', '每次 esp_camera_fb_get() 用完，都要 esp_camera_fb_return(fb);。内存里只放得下几张，不还就满了。'); vm.sleep(4e6); return 0 }
+    const b = vm.hal.eyeShot(vm.now)
+    return typeof b === 'number' ? vm.retry(b) : new Ptr([[new Ptr(b as any, 0), b.length, e.w, e.h, e.fmt]], 0)
+  }, 0, 0, cam),
+  esp_camera_fb_return: f(V, (vm, [p]) => { const e = vm.hal.eye; if (e && p) { e.out = Math.max(0, e.out - 1); e.free = vm.now } }, 1, 1, cam),
   esp_sleep_enable_timer_wakeup: f(I32, (vm, [us]) => { vm.hal.wakeTimer = us; return 0 }, 1, 1, esp),
   esp_sleep_enable_ext0_wakeup: f(I32, (vm, [p, l]) => { vm.hal.wakePin = { pin: p, level: l }; return 0 }, 2, 2, esp),
   esp_deep_sleep_start: f(V, vm => { vm.hal.deepSleep(vm); vm.sleep(1) }, 0, 0, esp),
@@ -216,6 +235,35 @@ const Stepper_: ClassSpec = {
     }),
   },
 }
+/** ESP_I2S：先攒够一小段再交货。太久没来取，只留最近的 90 毫秒 */
+const i2sTake = (vm: VM, s: any, n: number): any => {
+  if (!s.on) { vm.hint('i2s-begin', 'I²S 还没有开始', '先 setPins(...)，再 begin(...)，然后才能读声音。'); return null }
+  if (!s.due) { s.from = Math.max(s.next, vm.now - 90000); s.due = s.from + (n / s.rate) * 1e6 }
+  if (vm.now < s.due) return vm.retry(s.due - vm.now)
+  const d = vm.hal.micRead(s, s.from / 1e6, n)
+  s.next = s.due; s.due = 0
+  return d.map((v: number) => (s.bits === 32 ? Math.round(Math.max(-32768, Math.min(32767.9, v)) * 256) * 256 : Math.round(Math.max(-32768, Math.min(32767, v)))))
+}
+const I2S_: ClassSpec = {
+  header: 'ESP_I2S.h', boards: 'esp32', make: () => ({ bclk: -1, ws: -1, dout: -1, din: -1, rate: 16000, bits: 16, slot: 1, ch: 1, on: false, next: 0, due: 0, from: 0, q: [] as number[] }),
+  methods: {
+    setPins: m(V, (_, s, [k, w, o, i]) => { s.bclk = k; s.ws = w; s.dout = o; s.din = i ?? -1 }), end: m(B, (_, s) => { s.on = false; return 1 }), lastError: m(I32, () => 0), available: m(I32, (_, s) => (s.on && s.din >= 0 ? 1920 : -1)),
+    begin: m(B, (vm, s, [, rate, bits, ch, slot]) => {
+      if (s.bclk < 0 || s.ws < 0) { vm.hint('i2s-pins', 'I²S 还不知道线接在哪', '先写 setPins(SCK, WS, 喇叭, SD);，没有喇叭就填 -1。'); return 0 }
+      s.rate = rate; s.bits = bits; s.ch = ch; s.slot = slot === undefined || slot < 0 ? (ch === 2 ? 3 : 1) : slot; s.on = true; s.next = vm.now; s.due = 0; s.q = []
+      if (bits !== 32) vm.hint('mic-bits', 'INMP441 要用 32 位来读', '它的手册规定每个声道走满 32 个时钟。写成 16 位，时钟不够，声音可能残缺。改成 I2S_DATA_BIT_WIDTH_32BIT，读出来再 >> 16。')
+      vm.hal.clock(s.bclk); vm.hal.clock(s.ws); if (s.din >= 0) vm.hal.pinMode(s.din, 0)
+      return 1
+    }),
+    readBytes: m(U32, (vm, s, [dst, size]) => {
+      const p = dst instanceof Ptr ? dst : new Ptr(dst, 0), n = Math.min(Math.floor(size / (s.bits / 8)), p.a.length - p.i), k = s.ch === 2 ? 2 : 1, d = i2sTake(vm, s, Math.floor(n / k))
+      if (!Array.isArray(d)) return d ?? 0
+      for (let i = 0; i < d.length; i++) for (let j = 0; j < k; j++) p.a[p.i + i * k + j] = j ? 0 : d[i]
+      return d.length * k * (s.bits / 8)
+    }),
+    read: m(I32, (vm, s) => { if (!s.q.length) { const d = i2sTake(vm, s, 240); if (!Array.isArray(d)) return d ?? -1; s.q = d } vm.charge(2); return s.q.shift() }),
+  },
+}
 const DHT_: ClassSpec = {
   header: 'DHT.h', make: (_: any, [p]: any[]) => ({ pin: p, on: false }),
   methods: {
@@ -312,6 +360,14 @@ const Web_: ClassSpec = {
       if (rt) vm.invoke(rt.fn, []); else if (s.nf) vm.invoke(s.nf, []); else r.done(404, 'text/plain', 'Not found: ' + r.path)
     }),
     send: m(V, (vm, s, [code, type, body]) => { vm.charge(3000); s.cur?.done(code, cstr(type ?? ''), cstr(body ?? '')) }), sendHeader: m(V, (_, s, [k, v]) => { if (s.cur) s.cur.headers[cstr(k).toLowerCase()] = cstr(v) }),
+    send_P: m(V, (vm, s, [code, type, body, n]) => {
+      const img = body instanceof Ptr ? (body.a as any).frame : null, len = n ?? (img ? 0 : cstr(body ?? '').length)
+      vm.sleep(3000 + len / 0.6) // WiFi 大约每毫秒送 600 字节
+      if (!img) return s.cur?.done(code, cstr(type ?? ''), cstr(body ?? ''))
+      if (img.fmt !== 4) vm.hint('cam-raw', '送出去的不是 JPEG，手机打不开', '网页只认得压缩过的照片。把 pixel_format 改成 PIXFORMAT_JPEG。')
+      const m = vm.hal.partsOf('camera')[0]; if (m) { m.st.sent = (m.st.sent ?? 0) + 1; m.st.sentW = img.w; m.st.sentLen = len }
+      s.cur?.done(code, cstr(type ?? ''), '', img)
+    }),
     arg: m(STR, (_, s, [k]) => (cstr(k) === 'plain' ? s.cur?.body ?? '' : s.cur?.args[cstr(k)] ?? '')), hasArg: m(B, (_, s, [k]) => (s.cur && cstr(k) in s.cur.args ? 1 : 0)), uri: m(STR, (_, s) => s.cur?.path ?? ''), method: m(I32, (_, s) => (s.cur?.method === 'POST' ? 3 : 1)), args: m(I32, (_, s) => Object.keys(s.cur?.args ?? {}).length),
   },
 }
@@ -376,12 +432,15 @@ export function makeLib(board: 'uno' | 'esp32'): Lib {
     WL_CONNECTED: c(3), WL_IDLE_STATUS: c(0), WL_NO_SSID_AVAIL: c(1), WL_CONNECT_FAILED: c(4), WL_DISCONNECTED: c(6), WIFI_STA: c(1), WIFI_AP: c(2), WIFI_AP_STA: c(3), WIFI_OFF: c(0),
     HTTP_GET: c(1), HTTP_POST: c(3), HTTP_ANY: c(0), HTTP_CODE_OK: c(200), portMAX_DELAY: I(4294967295, U32), portTICK_PERIOD_MS: c(1), pdTRUE: c(1), pdFALSE: c(0), pdPASS: c(1),
     ESP_SLEEP_WAKEUP_TIMER: c(4), ESP_SLEEP_WAKEUP_EXT0: c(2), ESP_SLEEP_WAKEUP_UNDEFINED: c(0), ADC_11db: c(3), SERIAL_8N1: c(0),
+    ESP_OK: c(0), ESP_FAIL: c(-1), I2S_MODE_STD: c(0), I2S_DATA_BIT_WIDTH_16BIT: c(16), I2S_DATA_BIT_WIDTH_24BIT: c(24), I2S_DATA_BIT_WIDTH_32BIT: c(32), I2S_SLOT_MODE_MONO: c(1), I2S_SLOT_MODE_STEREO: c(2), I2S_STD_SLOT_LEFT: c(1), I2S_STD_SLOT_RIGHT: c(2), I2S_STD_SLOT_BOTH: c(3),
+    PIXFORMAT_RGB565: c(0), PIXFORMAT_YUV422: c(1), PIXFORMAT_GRAYSCALE: c(3), PIXFORMAT_JPEG: c(4), CAMERA_GRAB_WHEN_EMPTY: c(0), CAMERA_GRAB_LATEST: c(1), CAMERA_FB_IN_PSRAM: c(0), CAMERA_FB_IN_DRAM: c(1), LEDC_TIMER_0: c(0), LEDC_CHANNEL_0: c(0),
+    ...Object.fromEntries(CAM_SIZES.map(([n], i) => ['FRAMESIZE_' + n, c(i)])),
     ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => ['GPIO_NUM_' + i, c(i)])),
   })
   return {
     fns, consts,
     classes: {
-      String: String_, HardwareSerial: Serial_, TwoWire: Wire_, Servo: Servo_, Stepper: Stepper_, DHT: DHT_, Adafruit_SSD1306: OLED_, Adafruit_NeoPixel: Neo_, IPAddress: IP, WiFiClass: WiFi_, WiFiClient: Client_, WiFiClientSecure: Client_, NetworkClient: Client_,
+      String: String_, HardwareSerial: Serial_, TwoWire: Wire_, Servo: Servo_, Stepper: Stepper_, I2SClass: I2S_, DHT: DHT_, Adafruit_SSD1306: OLED_, Adafruit_NeoPixel: Neo_, IPAddress: IP, WiFiClass: WiFi_, WiFiClient: Client_, WiFiClientSecure: Client_, NetworkClient: Client_,
       WebServer: Web_, HTTPClient: Http_, PubSubClient: Mqtt_, JsonDocument: Json_, DynamicJsonDocument: Json_, StaticJsonDocument: Json_, JsonObject: Json_, JsonArray: Json_, JsonVariant: Json_, DeserializationError: DErr, Preferences: Prefs_, EspClass: Esp_,
     },
     instances: {
@@ -390,8 +449,9 @@ export function makeLib(board: 'uno' | 'esp32'): Lib {
     },
     headers: {
       'Arduino.h': '', 'Wire.h': '', 'SPI.h': '', 'Servo.h': 'uno', 'ESP32Servo.h': 'esp32', 'Stepper.h': '', 'DHT.h': '', 'Adafruit_Sensor.h': '', 'Adafruit_GFX.h': '', 'Adafruit_SSD1306.h': '', 'Adafruit_NeoPixel.h': '', 'ArduinoJson.h': '', 'math.h': '', 'string.h': '', 'stdio.h': '', 'stdlib.h': '', 'stdint.h': '',
-      'WiFi.h': 'esp32', 'WiFiClient.h': 'esp32', 'WiFiClientSecure.h': 'esp32', 'WebServer.h': 'esp32', 'HTTPClient.h': 'esp32', 'PubSubClient.h': 'esp32', 'Preferences.h': 'esp32', 'esp_sleep.h': 'esp32', 'driver/gpio.h': 'esp32', 'esp_wifi.h': 'esp32', 'freertos/FreeRTOS.h': 'esp32', 'freertos/task.h': 'esp32', 'freertos/queue.h': 'esp32', 'freertos/semphr.h': 'esp32',
+      'WiFi.h': 'esp32', 'WiFiClient.h': 'esp32', 'WiFiClientSecure.h': 'esp32', 'WebServer.h': 'esp32', 'HTTPClient.h': 'esp32', 'PubSubClient.h': 'esp32', 'Preferences.h': 'esp32', 'esp_sleep.h': 'esp32', 'ESP_I2S.h': 'esp32', 'esp_camera.h': 'esp32', 'driver/gpio.h': 'esp32', 'esp_wifi.h': 'esp32', 'freertos/FreeRTOS.h': 'esp32', 'freertos/task.h': 'esp32', 'freertos/queue.h': 'esp32', 'freertos/semphr.h': 'esp32',
     },
+    prelude: board === 'esp32' ? { 'esp_camera.h': `typedef int esp_err_t; typedef int pixformat_t; typedef int framesize_t; struct camera_config_t { ${CAM_CFG.map(k => 'int ' + k + ';').join(' ')} }; struct camera_fb_t { uint8_t *buf; size_t len; size_t width; size_t height; int format; };` } : undefined,
     defines: board === 'uno' ? { __AVR__: '1', ARDUINO_AVR_UNO: '1', ARDUINO: '10819' } : { ESP32: '1', ARDUINO_ARCH_ESP32: '1', ARDUINO: '10819' },
   }
 }

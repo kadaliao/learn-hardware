@@ -1,5 +1,7 @@
+import type { Frame } from './sim'
+
 /** 沙盒里的“网络世界”：一个路由器、一个 MQTT 服务器、几个假接口、一部手机 */
-export type WebReq = { method: string; path: string; args: Record<string, string>; body: string; headers: Record<string, string>; done: (code: number, type: string, body: string) => void; at: number }
+export type WebReq = { method: string; path: string; args: Record<string, string>; body: string; headers: Record<string, string>; done: (code: number, type: string, body: string, img?: Frame) => void; at: number }
 export type MqttMsg = { topic: string; payload: string; from: string; t: number }
 
 export const ROUTER = { ssid: 'Synapse-Lab', pass: '12345678' }
@@ -38,7 +40,7 @@ export class Net {
   take(now: number) { void now; return this.queue.shift() ?? null }
 
   /** 手机浏览器发来的请求 */
-  request(method: string, url: string, now: number, body = ''): Promise<{ code: number; type: string; body: string }> {
+  request(method: string, url: string, now: number, body = ''): Promise<{ code: number; type: string; body: string; img?: Frame }> {
     return new Promise(res => {
       if (!this.up(now) && !this.ap) return res({ code: 0, type: 'error', body: '板子还没连上 WiFi，手机找不到它' })
       if (!this.server?.up) return res({ code: 0, type: 'error', body: '板子在线，但没有启动网页服务（server.begin()）' })
@@ -47,9 +49,9 @@ export class Net {
       if (method === 'POST' && body.includes('=')) Object.assign(args, Object.fromEntries(new URLSearchParams(body)))
       const r: WebReq = {
         method, path: decodeURIComponent(u.pathname), args, body, headers: {}, at: now,
-        done: (code, type, b) => {
+        done: (code, type, b, img) => {
           if ((code === 302 || code === 303) && r.headers.location) { this.request('GET', r.headers.location, now).then(res); return }
-          res({ code, type, body: b })
+          res({ code, type, body: b, img })
         },
       }
       this.queue.push(r)

@@ -113,6 +113,8 @@ describe('影片', () => {
       if (b.stop?.kind === 'tap') {
         expect(b.stop.until({ ...f.v }), '一开始就过关：' + b.say).toBe(false)
         expect(b.stop.until({ ...f.v, ...f.solved }), '点“跳过”也过不去：' + b.say).toBe(true)
+        // 有些题做对以后要停一小会儿（v.z 计时）才算过。手快多点了几下，不能把计时清掉
+        if (b.stop.kind === 'tap' && /v\.z\s*>/.test(String(b.stop.until))) for (const g of b.stop.targets) { const v = { ...f.v, ...f.solved }; if (g.ok && !g.ok(v)) continue; g.set?.(v); expect(b.stop.until!(v), `做对以后再点“${g.name}”，又过不去了：` + b.say).toBe(true) }
       }
     }
     for (const n of v.nodes) expect(NODE.has(n), n).toBe(true)

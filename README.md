@@ -10,7 +10,7 @@
 pnpm install
 pnpm dev        # 打开终端里显示的地址
 pnpm build      # 生成 dist/，纯静态文件，任何静态服务器都能放
-pnpm test       # 引擎、25 个实验、13 个病例、课程与影片的检查
+pnpm test       # 引擎、27 个实验、13 个病例、课程与影片的检查
 pnpm typecheck
 ```
 
@@ -21,17 +21,18 @@ pnpm typecheck
 | 板块 | 内容 |
 | --- | --- |
 | 神经图谱 | 41 颗神经元，每颗是一课。一起练过的知识会长出突触，久不练会变淡 |
-| 工作台 | 25 个引导实验，加一个自由台面。25 个里 2 个只用电池，14 个用 UNO，9 个用 ESP32 |
+| 工作台 | 27 个引导实验，加一个自由台面。27 个里 2 个只用电池，14 个用 UNO，11 个用 ESP32 |
 | 放映室 | 50 部互动短片：每个知识点都有，还有真板子上手、硬件侦探、跟着做和更多器件。放到关键处停下来让人动手 |
-| 故障诊所 | 13 个坏掉的电路，加 10 份真实板子的急救步骤 |
+| 故障诊所 | 13 个坏掉的电路，加 12 份真实板子的急救步骤 |
 
 每个实验都有“搬到真实的桌面上”：物料清单、接线表、要装的库，以及真板子和模拟器不一样的地方。
 
 ## 模拟器能做什么、不能做什么
 
 - 电路是真算的：节点电压法加非线性迭代，步长 0.1 毫秒。接错会烧 LED，短路会报警。
-- 代码由自带的 C++ 解释器执行，支持 Arduino 常用语法和下面这些库的常用函数：Servo、DHT、Adafruit_SSD1306、Adafruit_NeoPixel、WiFi、WebServer、HTTPClient、ArduinoJson、PubSubClient、Preferences、Wire、FreeRTOS 任务。
+- 代码由自带的 C++ 解释器执行，支持 Arduino 常用语法和下面这些库的常用函数：Servo、Stepper、DHT、Adafruit_SSD1306、Adafruit_NeoPixel、WiFi、WebServer、HTTPClient、ArduinoJson、PubSubClient、Preferences、Wire、ESP_I2S（录音）、esp_camera、FreeRTOS 任务。
 - WiFi、天气接口、MQTT、大模型都是沙盒里的假服务，不会发出任何网络请求。上真机前要换成自己的地址。
+- 台面上的麦克风和摄像头默认用模拟的声音和画面。主动选了“电脑的麦克风 / 摄像头”并且通电，才会向浏览器申请权限；声音和画面只在页面里处理，不保存、不上传，断电或离开页面就关掉。
 - 不模拟：射频信号强弱、芯片发热细节、高速信号的波形失真、没列出的库。
 
 ## 目录

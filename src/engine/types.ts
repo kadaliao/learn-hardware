@@ -28,6 +28,8 @@ export type BuildCtx = {
 export type PropDef =
   | { key: string; label: string; kind: 'range'; min: number; max: number; step: number; unit: string; live?: boolean; log?: boolean }
   | { key: string; label: string; kind: 'choice'; options: { v: any; label: string }[]; live?: boolean }
+  /** 点一下就发生一次的事，例如拍手 */
+  | { key: string; label: string; kind: 'act' }
 
 export type PartDef = {
   type: string

@@ -28,7 +28,7 @@ export const NODES: Node[] = [
   N('gpio', '数字输出', 'mcu', 32, 50.5, '一行代码怎样变成 5 伏电压？', ['blink', 'esp-hello'], { video: 'mcu', cases: ['wrong-pin'] }),
   N('digital-in', '读取按键', 'mcu', 43.5, 54, '按一下，为什么算成了三下？', ['button', 'reflex'], { video: 'pullup', cases: ['ghost-button', 'deaf-button'] }),
   N('serial', '串口', 'mcu', 12.5, 52, '让板子开口说话，是排错的第一招。', ['knob', 'radar'], { video: 'serial', cases: ['garbled'] }),
-  N('adc', '模拟输入', 'mcu', 23, 30.5, '把连续的世界切成 1024 份。', ['knob', 'breathe', 'plant'], { video: 'adc', cases: ['adc-zero'] }),
+  N('adc', '模拟输入', 'mcu', 23, 30.5, '把连续的世界切成 1024 份。', ['knob', 'breathe', 'plant', 'clap'], { video: 'adc', cases: ['adc-zero'] }),
   N('pwm', 'PWM', 'mcu', 34.5, 34, '只会开和关，怎么调出半亮？', ['breathe', 'servo', 'fan'], { video: 'pwm' }),
   N('millis', '不堵塞的时间', 'mcu', 45.5, 40, '同时做两件事的秘密。', ['two-things', 'traffic'], { video: 'millis', cases: ['deaf-button', 'overflow'] }),
   N('interrupt', '中断', 'mcu', 54.5, 52.5, '有急事，请直接打断我。', ['reflex'], { video: 'interrupt' }),
@@ -42,10 +42,10 @@ export const NODES: Node[] = [
   N('oled', 'OLED 屏幕', 'io', 87, 53, '让作品有一张脸。', ['station', 'cloud', 'ai-pal'], { video: 'i2c', cases: ['blank-oled'] }),
   N('neopixel', 'WS2812 彩灯', 'io', 82, 77.5, '一根线控制一整条灯。', ['rainbow', 'ai-pal'], { video: 'neopixel' }),
 
-  N('esp32', '认识 ESP32', 'net', 46, 17, '十几块钱，自带 WiFi 和蓝牙。', ['esp-hello', 'wifi', 'tasks'], { video: 'esp32', cases: ['wont-boot', 'adc-zero'] }),
+  N('esp32', '认识 ESP32', 'net', 46, 17, '十几块钱，自带 WiFi 和蓝牙。', ['esp-hello', 'wifi', 'tasks', 'eye'], { video: 'esp32', cases: ['wont-boot', 'adc-zero'] }),
   N('level', '3.3V 与 5V', 'net', 46.5, 28.5, '两种电压见面，谁会受伤？', ['esp-hello'], { video: 'level', cases: ['five-volt'] }),
   N('wifi', '连上 WiFi', 'net', 58.5, 13, '从面包板走向互联网。', ['wifi', 'web-lamp'], { video: 'wifi', cases: ['adc-zero'] }),
-  N('webserver', '网页遥控', 'net', 69, 21.5, '用手机点亮桌上的灯。', ['web-lamp'], { video: 'message' }),
+  N('webserver', '网页遥控', 'net', 69, 21.5, '用手机点亮桌上的灯。', ['web-lamp', 'eye'], { video: 'message' }),
   N('http', '请求与 JSON', 'net', 72, 9.5, '向全世界的服务器要数据。', ['cloud', 'ai-pal'], { video: 'message' }),
   N('mqtt', 'MQTT 与智能家居', 'net', 80.5, 27, '设备之间的公告栏。', ['mqtt'], { video: 'message' }),
   N('rtos', '多任务', 'net', 58, 22.8, '两个核心，同时开工。', ['tasks'], { video: 'rtos' }),
@@ -57,7 +57,7 @@ export const NODES: Node[] = [
   N('toolchain', '工具链与 OTA', 'make', 22.5, 19.8, 'Arduino IDE 之后，用什么？', [], { video: 'toolchain' }),
   N('project', '完整的作品', 'make', 14, 24.5, '感知、判断、执行，合成一个闭环。', ['plant', 'ai-pal'], { video: 'project' }),
   N('pcb', '画一块自己的板子', 'make', 57, 42.5, '从一团乱线，到一块漂亮的 PCB。', [], { video: 'pcb' }),
-  N('aiot', '让大模型长出手脚', 'make', 35.5, 8.8, '它负责想，硬件负责做。', ['ai-pal'], { video: 'aiot' }),
+  N('aiot', '让大模型长出手脚', 'make', 35.5, 8.8, '它负责想，硬件负责做。', ['clap', 'eye', 'ai-pal'], { video: 'aiot' }),
 ]
 export const NODE = new Map(NODES.map(n => [n.id, n]))
 export const REGION = new Map(REGIONS.map(r => [r.id, r]))

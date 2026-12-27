@@ -1,5 +1,6 @@
-import { memo, useEffect, useRef, type ReactNode } from 'react'
-import { LED_COLORS, PARTS } from '../engine/parts'
+import { memo, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { LED_COLORS, MCU_POS, PARTS } from '../engine/parts'
+import { hear, paint, senses } from '../engine/senses'
 import type { Inst } from '../engine/types'
 import { lab } from './store'
 
@@ -206,6 +207,58 @@ function Servo({ inst }: { inst: Inst }) {
     </g>
   )
 }
+/** 上面是它听见的声音，下面是麦克风模块 */
+function Mic({ inst }: { inst: Inst }) {
+  const w = useRef<SVGPathElement>(null), h = useRef<SVGGElement>(null)
+  useTick(() => {
+    const on = lab.running && lab.sim, s = st(inst.id), t = on ? lab.sim!.time : 0, src = inst.props.src
+    const v = on && s?.powered ? hear(src, Math.max(0, t - 0.03), 120, 4000, s.clapAt) : null
+    w.current?.setAttribute('d', 'M' + Array.from({ length: 60 }, (_, i) => { const a = v ? v[i * 2] + 120 : 0; return `${(5 + i * 1.03).toFixed(1)} ${(20 - Math.sign(a) * Math.min(13, Math.sqrt(Math.abs(a)) * 0.42)).toFixed(1)}` }).join('L'))
+    h.current?.setAttribute('opacity', String(s && t - (s.clapAt ?? -9) < 0.25 ? 1 : 0))
+  }, [inst.id, inst.props.src])
+  return (
+    <g>
+      <rect x={0} y={2} width={70} height={36} rx={4} fill="#10202b" stroke={INK} strokeWidth={0.8} /><path ref={w} d="M5 20H66" stroke="#ffd02e" strokeWidth={1.6} fill="none" strokeLinejoin="round" />
+      <path d="M35 38v6" stroke={INK} strokeWidth={1} strokeDasharray="2 2" />
+      <rect x={4} y={44} width={62} height={38} rx={19} fill="#3a4fc4" stroke={INK} strokeWidth={0.8} /><rect x={24} y={50} width={22} height={17} rx={2} fill="#d7dae4" stroke={INK} strokeWidth={0.7} /><circle cx={35} cy={58.5} r={2.6} fill={INK} />
+      <g ref={h} opacity={0} stroke="#ffd02e" strokeWidth={2} strokeLinecap="round" fill="none"><path d="M12 52l-6 -5M10 60h-7M58 52l6 -5M60 60h7" /></g>
+      <path d="M10 80v10M20 80v10M30 80v10M40 80v10M50 80v10M60 80v10" stroke="#8d919c" strokeWidth={1.6} /><Pins type="mic" />
+      {['SD', 'VDD', 'GND', 'L/R', 'WS', 'SCK'].map((l, i) => <text key={l} x={10 + i * 10} y={76.5} textAnchor="middle" fontSize={3.9} fill="#fff" fontWeight={600}>{l}</text>)}
+    </g>
+  )
+}
+const tiny = (view: string, t: number): string => {
+  if (typeof document === 'undefined' || view === 'live' && !senses.eye) return ''
+  const c = document.createElement('canvas'); c.width = 120; c.height = 90
+  c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(paint(view, t, 120, 90, true)), 120, 90), 0, 0)
+  return c.toDataURL('image/jpeg', 0.85)
+}
+/** 上面是镜头前的画面，下面是摄像头模块，一条软排线插到板子左边的座上 */
+function Camera({ inst }: { inst: Inst }) {
+  const im = useRef<SVGImageElement>(null), eye = useRef<SVGCircleElement>(null), at = useRef(0), view = inst.props.view, seat = inst.props.seat
+  const still = useMemo(() => tiny(view, 2.6), [view])
+  useTick(() => {
+    const now = performance.now(), on = lab.running && lab.sim
+    eye.current?.setAttribute('opacity', on && lab.sim!.eye ? '1' : '0.15')
+    if (!im.current || now - at.current < 140) return
+    at.current = now
+    const src = on && (view === 'cat' || view === 'live') ? tiny(view, lab.sim!.time) : still
+    im.current.setAttribute('href', src); im.current.setAttribute('visibility', src ? 'visible' : 'hidden')
+  }, [view, still])
+  const home = inst.id !== '__icon' && (!lab.circuit.parts.some(p => p.id === inst.id) || lab.board() === 'esp32'), X = MCU_POS.esp32.x * U - inst.x * U + 3, Y = MCU_POS.esp32.y * U - inst.y * U + 56, ex = home ? (seat ? X : X - 9) : 118, ey = home ? (seat ? Y : Y + 5) : 140
+  const bend = Math.max(24, Math.abs(ex - 88) / 2), rib = `M88 129C${88 + bend} 129 ${ex - bend} ${ey} ${ex} ${ey}`
+  return (
+    <g>
+      {home && <g transform={`translate(${X} ${Y})`}><rect x={-2} y={-17} width={10} height={34} rx={1.5} fill="#f4f1e6" stroke={INK} strokeWidth={0.8} /><rect x={seat ? 4 : 7} y={-17} width={4} height={34} rx={1} fill="#23242e" /></g>}
+      <path d={rib} stroke={INK} strokeWidth={21} fill="none" /><path d={rib} stroke="#e89b3c" strokeWidth={19} fill="none" /><path d={rib} stroke="#c97a22" strokeWidth={12} fill="none" opacity={0.35} />
+      <path d="M36 112L8 97H122L94 112Z" fill="transparent" /><path d="M36 112L8 97M94 112L122 97" stroke="#8ecbe8" strokeWidth={1} strokeDasharray="3 3" />
+      <rect x={0} y={0} width={130} height={99} rx={5} fill={INK} stroke="#8ecbe8" strokeWidth={1} /><text x={65} y={53} textAnchor="middle" fontSize={8} fill="#cfd1e4">通电后打开</text>
+      <image ref={im} href={still || undefined} visibility={still ? 'visible' : 'hidden'} x={5} y={4.5} width={120} height={90} />
+      <rect x={36} y={104} width={58} height={48} rx={4} fill="#1d1e28" stroke="#5a5c7c" strokeWidth={0.9} /><circle cx={65} cy={128} r={17} fill="#3a3c4c" stroke="#8d919c" strokeWidth={1} /><circle cx={65} cy={128} r={10.5} fill="#0d1230" /><circle cx={65} cy={128} r={5.5} fill="#31408f" /><circle cx={61.5} cy={124} r={2.4} fill="#cfe6ff" opacity={0.9} />
+      <circle ref={eye} cx={87} cy={111} r={2.6} fill="#ff4b3e" opacity={0.15} />
+    </g>
+  )
+}
 /** 左边是电机，右边是驱动板。板上四颗小灯，亮的就是正在通电的那组线圈 */
 function Stepper({ inst }: { inst: Inst }) {
   const h = useRef<SVGGElement>(null), t = useRef<SVGTextElement>(null), L = useRef<SVGGElement>(null)
@@ -402,7 +455,7 @@ function Esp({ inst }: { inst: Inst }) {
       <rect x={0} y={0} width={210} height={112} rx={6} fill="#17181f" stroke="#5a5c7c" strokeWidth={1} />
       {[[8, 20], [202, 20], [8, 92], [202, 92]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r={4} fill="#2c2e5a" stroke="#e4bd55" strokeWidth={1.4} />)}
       <rect x={18} y={26} width={86} height={60} rx={2} fill="#c5cad6" stroke={INK} strokeWidth={0.8} /><rect x={18} y={26} width={18} height={60} fill="#23242e" /><path d="M22 32h10v8h-10v8h10v8h-10v8h10v8h-10v8h10" stroke="#e4bd55" strokeWidth={1.6} fill="none" />
-      <text x={70} y={52} textAnchor="middle" fontSize={8.6} fill={INK} fontWeight={700}>ESP32</text><text x={70} y={62} textAnchor="middle" fontSize={5} fill="#5d6173">WROOM-32E</text>
+      <text x={70} y={52} textAnchor="middle" fontSize={8.6} fill={INK} fontWeight={700}>ESP32</text><text x={70} y={62} textAnchor="middle" fontSize={5} fill="#5d6173">{inst.props.cam ? 'WROVER-E' : 'WROOM-32E'}</text>
       <g ref={wf} transform="translate(70 77)" stroke="#e23d36" strokeWidth={1.8} fill="none" strokeLinecap="round" opacity={0.18}><path d="M-6 -4a8.5 8.5 0 0 1 12 0M-3.4 -1.2a4.8 4.8 0 0 1 6.8 0" /><circle cy={2} r={0.8} fill="#e23d36" /></g>
       <rect x={116} y={34} width={18} height={18} rx={1} fill="#2b2d36" /><rect x={118} y={62} width={14} height={20} rx={1} fill="#2b2d36" />
       <rect x={184} y={40} width={34} height={32} rx={2} fill="#c5cad6" stroke={INK} strokeWidth={0.8} /><text x={201} y={58} textAnchor="middle" fontSize={5.4} fill="#6a6f80">USB</text>
@@ -415,7 +468,7 @@ function Esp({ inst }: { inst: Inst }) {
   )
 }
 
-const VIEWS: Record<string, (p: { inst: Inst }) => ReactNode> = { resistor: Resistor, led: Led, diode: Diode, capacitor: Cap, ldr: Ldr, ntc: Ntc, button: Button, pot: Pot, npn: Transistor, nmos: Transistor, buzzer: Buzzer, bulb: Bulb, motor: Motor, servo: Servo, stepper: Stepper, ultrasonic: Sonar, dht: Dht, oled: Oled, neopixel: Neo, relay: Relay, soil: Soil, pir: Pir, battery: Battery, uno: Uno, esp32: Esp }
+const VIEWS: Record<string, (p: { inst: Inst }) => ReactNode> = { resistor: Resistor, led: Led, diode: Diode, capacitor: Cap, ldr: Ldr, ntc: Ntc, button: Button, pot: Pot, npn: Transistor, nmos: Transistor, buzzer: Buzzer, bulb: Bulb, motor: Motor, servo: Servo, stepper: Stepper, mic: Mic, camera: Camera, ultrasonic: Sonar, dht: Dht, oled: Oled, neopixel: Neo, relay: Relay, soil: Soil, pir: Pir, battery: Battery, uno: Uno, esp32: Esp }
 export const PartView = memo(function PartView({ inst }: { inst: Inst }) {
   const V = VIEWS[inst.type]
   return inst.ends ? <V inst={inst} /> : <g transform={`translate(${inst.x * U} ${inst.y * U})`}><V inst={inst} /></g>

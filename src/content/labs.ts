@@ -746,6 +746,126 @@ void loop() {
   delay(200);
 }
 `
+const CLAP = `// 拍一下手，灯就换一个样子
+#include <ESP_I2S.h>
+
+I2SClass mic;
+const int LAMP = 4;
+int32_t buf[256];
+int loud = 0;
+int limit = 400;            // 超过这个响度，就当作掌声
+bool on = false;
+unsigned long last = 0;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(LAMP, OUTPUT);
+  mic.setPins(18, 19, -1, 21);   // SCK、WS、没有喇叭、SD
+  mic.begin(I2S_MODE_STD, 16000, I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO);
+}
+
+void loop() {
+  mic.readBytes((char *)buf, sizeof(buf));   // 等它装满 256 个数，16 毫秒
+  int low = 32767, high = -32768;
+  for (int i = 0; i < 256; i++) {
+    int v = buf[i] >> 16;                    // 只留最高的 16 位
+    low = min(low, v);
+    high = max(high, v);
+  }
+  loud = high - low;                         // 最高减最低，就是响度
+  if (loud > 100) Serial.println(loud);
+
+  if (loud > limit && millis() - last > 300) {   // 一次掌声只算一次
+    last = millis();
+    on = !on;
+    digitalWrite(LAMP, on);
+  }
+}
+`
+const EYE_PINS = `// 这一段照抄：摄像头座接在哪些引脚上，每块板子都有一张表
+bool openEye(pixformat_t format, framesize_t size) {
+  camera_config_t c = {};
+  c.pin_xclk = 21;  c.pin_sccb_sda = 26;  c.pin_sccb_scl = 27;
+  c.pin_d7 = 35;  c.pin_d6 = 34;  c.pin_d5 = 39;  c.pin_d4 = 36;
+  c.pin_d3 = 19;  c.pin_d2 = 18;  c.pin_d1 = 5;   c.pin_d0 = 4;
+  c.pin_vsync = 25;  c.pin_href = 23;  c.pin_pclk = 22;
+  c.pin_pwdn = -1;  c.pin_reset = -1;     // 这块板子没有接
+  c.xclk_freq_hz = 20000000;
+  c.pixel_format = format;
+  c.frame_size = size;
+  c.jpeg_quality = 12;                    // 数字越小越清楚，也越大
+  c.fb_count = 2;
+  c.grab_mode = CAMERA_GRAB_LATEST;       // 总是给最新的一张
+  esp_err_t err = esp_camera_init(&c);
+  if (err != ESP_OK) Serial.printf("Camera error 0x%x\\n", err);
+  return err == ESP_OK;
+}
+`
+const EYE_LOOK = `// 画面一动，灯就亮
+#include "esp_camera.h"
+
+const int LAMP = 32;
+uint8_t old[300];           // 上一眼看见的 300 个点
+int moved = 0;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(LAMP, OUTPUT);
+  while (!openEye(PIXFORMAT_GRAYSCALE, FRAMESIZE_QQVGA)) delay(2000);   // 160×120，黑白
+  Serial.println("I can see");
+}
+
+void loop() {
+  camera_fb_t *fb = esp_camera_fb_get();
+  if (!fb) return;
+  moved = 0;
+  for (int y = 0; y < 15; y++) {
+    for (int x = 0; x < 20; x++) {
+      int now = fb->buf[(y * 8 + 4) * 160 + x * 8 + 4];   // 每隔 8 个格子看一个
+      if (abs(now - old[y * 20 + x]) > 25) moved++;
+      old[y * 20 + x] = now;
+    }
+  }
+  esp_camera_fb_return(fb);              // 用完要还，不还就没有下一张
+  digitalWrite(LAMP, moved > 3);
+  delay(100);
+}
+
+${EYE_PINS}`
+const EYE_WEB = `// 手机打开网页，就拍一张
+#include "esp_camera.h"
+#include <WiFi.h>
+#include <WebServer.h>
+
+WebServer server(80);
+
+void home() {
+  server.send(200, "text/html", "<img src='/photo' width='100%'><p><a href='/'>再拍一张</a></p>");
+}
+void photo() {
+  camera_fb_t *fb = esp_camera_fb_get();
+  if (!fb) { server.send(500, "text/plain", "no photo"); return; }
+  Serial.printf("%u x %u, %u bytes\\n", fb->width, fb->height, fb->len);
+  server.send_P(200, "image/jpeg", (const char *)fb->buf, fb->len);
+  esp_camera_fb_return(fb);
+}
+
+void setup() {
+  Serial.begin(115200);
+  while (!openEye(PIXFORMAT_JPEG, FRAMESIZE_QQVGA)) delay(2000);   // 160×120
+  WiFi.begin("Synapse-Lab", "12345678");
+  while (WiFi.status() != WL_CONNECTED) delay(200);
+  Serial.println(WiFi.localIP());
+  server.on("/", home);
+  server.on("/photo", photo);
+  server.begin();
+}
+
+void loop() {
+  server.handleClient();
+}
+
+${EYE_PINS}`
 const AIPAL = `// 桌面 AI 小搭子：按一下，把一句话发给大模型，用灯和屏幕回应
 #include <WiFi.h>
 #include <HTTPClient.h>
@@ -1118,6 +1238,41 @@ void loop() {
       { t: 'ask', title: '为什么要两个门槛？', text: '低于 30 才开，高于 60 才关。', options: ['为了多浇点水', '只用一个门槛，读数在边界抖动时水泵会疯狂开关', '传感器有两个量程'], a: 1, why: '这叫“迟滞”。空调、冰箱、热水器都这么做：18 度停、20 度开，而不是恰好 19 度来回跳。' },
     ],
     real: ['选“电容式”土壤传感器。便宜的两根金属叉子会电解生锈，几周就坏。', '水和电分开放：板子要高于水面，水管出口做个弯，避免虹吸把水桶吸干。', '加一个保险：水泵单次最多开 10 秒，传感器坏了也不会淹了家。'],
+  },
+  {
+    id: 'clap', title: '拍拍手，灯就亮', blurb: '数字麦克风：把声音变成一串数字，再从里面认出掌声。', nodes: ['adc', 'aiot'], board: 'esp32', min: 12, code: CLAP,
+    parts: [esp, M('mic', 'mic', 10, -13, { src: 'quiet' }), R('r1', 20, 5, 220), L('led1', 24, 6, 'yellow')],
+    steps: [
+      { t: 'wire', links: [['esp.3V3', 'mic.vcc'], ['esp.GND', 'mic.gnd'], ['esp.GND', 'mic.lr']], title: '给它通电，再告诉它站哪边', text: '只能接 3.3V。L/R 接 GND，意思是“我在左声道说话”。一对麦克风可以共用三根线，靠的就是这只脚。' },
+      { t: 'wire', links: [['esp.18', 'mic.sck'], ['esp.19', 'mic.ws'], ['esp.21', 'mic.sd']], title: '接三根信号线', text: 'SCK 打拍子，WS 换左右，SD 送数字。' },
+      { t: 'wire', links: [['esp.4', 'r1.a'], ['led1.k', 'esp.GND']], title: '接一盏灯', text: 'GPIO 4，两根线。' },
+      { t: 'check', title: '看看它听见了多少', text: '通电，点选麦克风，把周围换成“有人说话”。串口里会跳出响度，灯也跟着乱闪。', tab: 'serial', auto: [['wait', 700], ['prop', 'mic', 'src', 'talk'], ['wait', 2600]], check: x => x.st('mic').read > 0 && x.prop('mic', 'src') !== 'quiet' && /\b([3-9]\d\d|\d{4,})\b/.test(x.serial.slice(-600)) },
+      { t: 'check', title: '拍一下手', text: '把周围改回“很安静”，再点“拍一下手”，让灯亮起来。想来真的，就换成“电脑的麦克风”，对着电脑拍手。声音只在这个页面里用，不会上传。', auto: [['prop', 'mic', 'src', 'quiet'], ['wait', 500], ['press', 'mic', 60], ['wait', 500], ['press', 'mic', 60], ['wait', 500]], check: x => { const s = x.st('mic'), m = x.mem; if (x.prop('mic', 'src') === 'talk') { m.c = undefined; return false } m.c ??= s.claps; return lit(x, 'led1') && (s.claps > m.c || (x.prop('mic', 'src') === 'live' && s.read > 0)) } },
+      { t: 'check', title: '别让说话声骗了它', text: '再换回“有人说话”。把 `limit` 调大，重新通电，直到说话时灯不动，一拍手才变。', answer: CLAP.replace('limit = 400; ', 'limit = 3000;'), auto: [['code', 'answer'], ['prop', 'mic', 'src', 'talk'], ['wait', 4200], ['press', 'mic', 60], ['wait', 600]], check: x => {
+        const m = x.mem, s = x.st('mic'), on = lit(x, 'led1'), t = x.sim.time
+        if (x.prop('mic', 'src') !== 'talk') { m.t0 = undefined; return false }
+        if (m.t0 === undefined || (on !== m.on && s.claps === m.c)) { m.t0 = t; m.c = s.claps }
+        if (s.claps !== m.c && on !== m.on && t - m.t0 > 3) return true
+        if (s.claps !== m.c && t - s.clapAt > 0.4) m.c = s.claps
+        m.on = on; return false
+      } },
+      { t: 'ask', title: '每秒要量多少次？', text: '人说话时，最细的声音每秒大约晃 8000 个来回。', options: ['8000 次', '16000 次', '越少越好，省内存'], a: 1, why: '每个来回，至少要量两次：一次在高处，一次在低处。所以是两倍，这也是代码里写 16000 的原因。' },
+    ],
+    real: ['INMP441 最多只能承受 3.63V，接到 5V 会烧。', '板子上有个小圆孔，声音从那里进去，别用胶带或热熔胶堵住。', '读出来全是 0，先查 L/R 有没有接 GND，再查 SCK 和 WS 有没有接反。', '`ESP_I2S.h` 是 ESP32 核心 3.0 起自带的。老教程里的 `driver/i2s.h`，写法不一样。', '它听见的，用完就丢。真要存下来或者往外送，先让在场的人知道。'],
+  },
+  {
+    id: 'eye', title: '让板子睁开眼睛', blurb: '一只摄像头：先看出动静，再把照片送到手机上。', nodes: ['aiot', 'esp32', 'webserver'], board: 'esp32', min: 15, code: EYE_LOOK,
+    parts: [{ ...esp, props: { usb: true, cam: true } }, M('cam', 'camera', -14, 5, { seat: false, view: 'hall' }), R('r1', 12, 5, 220), L('led1', 16, 6, 'green')],
+    steps: [
+      { t: 'check', title: '把排线插紧', text: '先通电，串口会报 `0x105`，意思是找不到摄像头。这是最常见的一个错。断开电，点选摄像头，把排线改成“插好了”，再通电。', tab: 'serial', auto: [['prop', 'cam', 'seat', true], ['wait', 3200]], check: x => !!x.st('cam').on },
+      { t: 'wire', links: [['esp.32', 'r1.a'], ['led1.k', 'esp.GND']], title: '接一盏灯', text: '摄像头占了 14 个引脚，剩下能放心用的只有 13、32 和 33。灯接在 32。' },
+      { t: 'check', title: '画面一动，灯就亮', text: '通电，把镜头前换成“猫走过”。代码每次看 300 个点，和上一眼比，变了的多，就是有动静。再试试“关了灯”，看它会不会看错。', auto: [['wait', 1200], ['prop', 'cam', 'view', 'cat'], ['wait', 5000]], check: x => x.prop('cam', 'view') !== 'hall' && x.prop('cam', 'view') !== 'dark' && (x.st('cam').shots ?? 0) > 6 && lit(x, 'led1') },
+      { t: 'check', title: '把照片送到手机上', text: '换成网页版的代码，通电，等 WiFi 连上，再到“手机”里点“打开”。', tab: 'phone', answer: EYE_WEB, auto: [['code', 'answer'], ['wait', 3400], ['phone', '/photo'], ['wait', 500]], check: x => (x.st('cam').sent ?? 0) > 0 },
+      { t: 'check', title: '看清门牌', text: '门上有个门牌，现在糊成一团。把 `FRAMESIZE_QQVGA` 改成 `FRAMESIZE_VGA`，也就是 640×480，重新通电，再拍一张。点照片可以放大。', tab: 'phone', answer: EYE_WEB.replace('FRAMESIZE_QQVGA)) delay(2000);   // 160×120', 'FRAMESIZE_VGA)) delay(2000);     // 640×480'), auto: [['code', 'answer'], ['wait', 3400], ['phone', '/photo'], ['wait', 700]], check: x => (x.st('cam').sentW ?? 0) >= 640 },
+      { t: 'ask', title: '门牌上写的是几号？', text: '放大你刚拍的那张照片。', options: ['302', '308', '368'], a: 1, why: '160×120 的照片里，一个数字只有三个格子高，再放大也看不清。格子够多，细节才留得下来。' },
+      { t: 'ask', title: '那为什么不每次都用最大的？', text: 'OV2640 最大能拍 1600×1200。', options: ['会把镜头用坏', '一张要六倍的格子，拍得慢，传得也慢', '手机显示不了'], a: 1, why: '够用就好。看有没有动静，160×120 就够；要认出是谁，640×480 也够了。' },
+    ],
+    real: ['要买带摄像头座、带 PSRAM 的板子。这里的引脚表来自 ESP32-WROVER CAM；ESP32-CAM 和 ESP32-S3-CAM 的都不一样，照卖家给的表改。', 'Arduino IDE 里，开发板选 ESP32 Wrover Module，它会自动打开 PSRAM。选 ESP32 Dev Module 的话，要自己把 PSRAM 那一栏改成 Enabled。', '碰排线之前先断电。卡扣很脆，用指甲轻轻掀起来。', '摄像头加上 WiFi 很吃电。画面有横纹，或者反复重启，先换一根好线，直接插到能给 2A 的充电头上。', '别对着别人的家，也别放进卧室。这个网页没有密码，只在自己家里用，不要映射到公网。'],
   },
   {
     id: 'ai-pal', title: '桌面 AI 小搭子', blurb: '把大模型接进硬件：它负责想，ESP32 负责看、说、发光。', nodes: ['aiot', 'http', 'oled', 'neopixel', 'project'], board: 'esp32', min: 15, code: AIPAL, libs: ['ArduinoJson', 'Adafruit SSD1306', 'Adafruit NeoPixel'],

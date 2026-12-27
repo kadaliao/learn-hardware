@@ -392,6 +392,35 @@ export const PARTS: Record<string, PartDef> = {
       })
     },
   },
+  mic: {
+    type: 'mic', name: '麦克风 INMP441', what: 'I²S 数字麦克风，每秒把声音量成上万个数字。只能用 3.3V', kind: 'module', group: '传感',
+    pins: [{ id: 'sd', label: 'SD 数据', x: 1, y: 9 }, { id: 'vcc', label: 'VDD（3.3V）', x: 2, y: 9 }, { id: 'gnd', label: 'GND', x: 3, y: 9 }, { id: 'lr', label: 'L/R 左右', x: 4, y: 9 }, { id: 'ws', label: 'WS 换边', x: 5, y: 9 }, { id: 'sck', label: 'SCK 拍子', x: 6, y: 9 }],
+    w: 7, h: 9, defaults: { src: 'quiet' },
+    props: [
+      { key: 'src', label: '周围', kind: 'choice', options: [{ v: 'quiet', label: '很安静' }, { v: 'talk', label: '有人说话' }, { v: 'live', label: '电脑的麦克风' }], live: true },
+      { key: 'clap', label: '拍一下手', kind: 'act' },
+    ],
+    build: c => {
+      const v = c.n('vcc'), g = c.n('gnd'), lr = c.n('lr'), sd = c.n('sd'), ws = c.n('ws'), k = c.n('sck'), st = c.st
+      st.clapAt = -9; st.claps = 0; st.read = 0
+      c.s.elements.push({
+        stamp: s => { s.g(v, g, st.burned ? 1e-6 : 1 / 2350); s.g(lr, g, 1e-8); for (const x of [sd, ws, k]) s.g(x, g, 1e-7) },
+        commit: s => {
+          st.vcc = s.v(v) - s.v(g); st.powered = !st.burned && st.vcc > 1.62; st.right = s.v(lr) - s.v(g) > st.vcc / 2
+          if (st.pressed) { st.pressed = false; st.clapAt = c.sim.time; st.claps++ }
+          if (st.vcc > 4) c.sim.burn(c.inst, '麦克风烧掉了', `INMP441 最多只能承受 3.63V，它刚才接到了 ${st.vcc.toFixed(1)}V。改接 3.3V。`)
+        },
+      })
+    },
+  },
+  camera: {
+    type: 'camera', name: '摄像头 OV2640', what: '200 万像素，靠一条软排线插在带摄像头座的 ESP32 上', kind: 'module', group: '传感',
+    pins: [], w: 13, h: 15, defaults: { seat: true, view: 'hall' },
+    props: [
+      { key: 'seat', label: '排线', kind: 'choice', options: [{ v: false, label: '没插紧' }, { v: true, label: '插好了' }] },
+      { key: 'view', label: '镜头前', kind: 'choice', options: [{ v: 'hall', label: '空走廊' }, { v: 'cat', label: '猫走过' }, { v: 'dark', label: '关了灯' }, { v: 'live', label: '电脑的摄像头' }], live: true },
+    ],
+  },
   oled: {
     type: 'oled', name: 'OLED 屏幕', what: '128×64 像素的 SSD1306 小屏，I²C 接口', kind: 'module', group: '输出',
     pins: [{ id: 'gnd', label: 'GND', x: 4, y: 11 }, { id: 'vcc', label: 'VCC', x: 5, y: 11 }, { id: 'scl', label: 'SCL 时钟', x: 6, y: 11 }, { id: 'sda', label: 'SDA 数据', x: 7, y: 11 }],

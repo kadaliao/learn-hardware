@@ -351,14 +351,14 @@ export class VM {
     if (a instanceof JsonRef || (a && a.json !== undefined)) return new JsonRef(a, i)
     if (a instanceof Ptr) { i += a.i; a = a.a }
     if (typeof a === 'string') return i < a.length ? a.charCodeAt(i) : 0
-    if (!Array.isArray(a)) this.nullptr()
+    if (!Array.isArray(a) && !ArrayBuffer.isView(a)) this.nullptr()
     if (i < 0 || i >= a.length) { this.oob(i, a.length); return typeof a[0] === 'number' ? 0 : a[0] }
     return a[i]
   }
   private setIndex(a: any, i: any, v: any) {
     if (a instanceof JsonRef || (a && a.json !== undefined)) return new JsonRef(a, i).set(v)
     if (a instanceof Ptr) { i += a.i; a = a.a }
-    if (!Array.isArray(a)) this.nullptr()
+    if (!Array.isArray(a) && !ArrayBuffer.isView(a)) this.nullptr()
     if (i < 0 || i >= a.length) return this.oob(i, a.length)
     a[i] = v
   }

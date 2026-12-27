@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { diagnose } from '../src/engine/doctor'
+import { grey, paint } from '../src/engine/senses'
 import { Sim } from '../src/engine/sim'
 import type { Circuit } from '../src/engine/types'
 
@@ -187,5 +189,58 @@ describe('步进电机', () => {
     const s = run(lib('8,10,9,11', 'motor.step(8);'), 0.6, U); expect(st(s).iAvg! * 1000).toBeGreaterThan(200); expect(st(s).iAvg! * 1000).toBeLessThan(260)
     const r = run(lib('8,10,9,11', 'motor.step(8); delay(10); for(int i=8;i<12;i++) digitalWrite(i,LOW);'), 0.8, U); expect(st(r).iAvg! * 1000).toBeLessThan(2); expect(st(r).pos).toBeCloseTo(8, 0)
     const m = run(lib('8,10,9,11', 'for(int n=0;n<8;n++){ motor.step(64); delay(10); for(int i=8;i<12;i++) digitalWrite(i,LOW); delay(20); }'), 1.9, U); expect(st(m).pos).toBeCloseTo(512, 0); expect(st(m).lost).toBe(0)
+  })
+})
+
+describe('麦克风与摄像头', () => {
+  const micRig = (o: { swap?: boolean; lr?: string | null; v?: string } = {}): Circuit => ({
+    parts: [esp, { id: 'mic', type: 'mic', x: 10, y: -13, props: { src: 'quiet' } }],
+    wires: [w('esp.' + (o.v ?? '3V3'), 'mic.vcc'), w('esp.GND.1', 'mic.gnd'), ...(o.lr === null ? [] : [w(o.lr ?? 'esp.GND.2', 'mic.lr')]), w('esp.18', o.swap ? 'mic.ws' : 'mic.sck'), w('esp.19', o.swap ? 'mic.sck' : 'mic.ws'), w('esp.21', 'mic.sd')],
+  })
+  const listen = (bits = 32) => `#include <ESP_I2S.h>\nI2SClass mic; int32_t buf[256];\nvoid setup(){ Serial.begin(115200); mic.setPins(18, 19, -1, 21); mic.begin(I2S_MODE_STD, 16000, I2S_DATA_BIT_WIDTH_${bits}BIT, I2S_SLOT_MODE_MONO); }\nvoid loop(){ mic.readBytes((char *)buf, sizeof(buf)); int a=32767, b=-32768; for(int i=0;i<256;i++){ int v = buf[i] >> 16; a=min(a,v); b=max(b,v); } Serial.println(b-a); }`
+  const nums = (s: Sim) => s.serialOut.trim().split(/\s+/).map(Number)
+  const T = (s: Sim) => [...s.alerts.values()].map(a => a.title)
+  const go = (s: Sim, sec: number) => { for (let i = 0; i < sec / 1e-4; i++) s.step() }
+
+  it('安静、说话、拍手，响度一级比一级高；每秒正好 16000 个采样', () => {
+    const s = run(listen(), 1.1, micRig()), q = nums(s); expect(s.mA).toBeLessThan(60); expect(Math.max(...q)).toBeLessThan(60); expect(Math.max(...q)).toBeGreaterThan(0)
+    const at = s.part('mic')!.st.read; go(s, 1); expect(s.part('mic')!.st.read - at).toBeGreaterThan(15600); expect(s.part('mic')!.st.read - at).toBeLessThan(16400)
+    s.serialOut = ''; s.setProp('mic', 'src', 'talk'); go(s, 2.5); const t = Math.max(...nums(s)); expect(t).toBeGreaterThan(450); expect(t).toBeLessThan(2500)
+    s.serialOut = ''; s.setProp('mic', 'src', 'quiet'); s.press('mic', true); go(s, 0.2); expect(Math.max(...nums(s))).toBeGreaterThan(5000)
+    expect(T(s)).toEqual([])
+  })
+  it('接错的几种情况都读到 0，并且说得出原因', () => {
+    for (const [c, t] of [[micRig({ swap: true }), 'SCK 和 WS 接反了'], [micRig({ lr: 'esp.3V3' }), '听错了边，读出来全是 0'], [{ ...micRig(), wires: micRig().wires.slice(0, 5) }, '麦克风读出来全是 0'], [{ ...micRig(), wires: micRig().wires.slice(1) }, '麦克风没有通电']] as [Circuit, string][]) {
+      const s = run(listen(), 0.8, c); expect(Math.max(...nums(s)), t).toBe(0); expect(T(s)).toContain(t)
+    }
+    expect(T(run(listen(), 0.6, micRig({ v: 'VIN' })))).toContain('麦克风烧掉了')
+    expect(T(run(listen(16), 0.6, micRig()))).toContain('INMP441 要用 32 位来读')
+    expect(diagnose(run(listen(), 0.6, micRig({ lr: null }))).map(a => a.title)).toContain('麦克风的 L/R 悬空了')
+  })
+
+  const PINS = 'c.pin_xclk=21; c.pin_sccb_sda=26; c.pin_sccb_scl=27; c.pin_d7=35; c.pin_d6=34; c.pin_d5=39; c.pin_d4=36; c.pin_d3=19; c.pin_d2=18; c.pin_d1=5; c.pin_d0=4; c.pin_vsync=25; c.pin_href=23; c.pin_pclk=22; c.pin_pwdn=-1; c.pin_reset=-1; c.jpeg_quality=12;'
+  const camRig = (seat = true, view = 'hall', extra: any[] = []): Circuit => ({ parts: [esp, { id: 'cam', type: 'camera', x: -11, y: 19, props: { seat, view } }], wires: extra })
+  const shoot = (body: string, set = 'c.pixel_format=PIXFORMAT_JPEG; c.frame_size=FRAMESIZE_VGA; c.fb_count=2; c.grab_mode=CAMERA_GRAB_LATEST;', pins = PINS) => `#include "esp_camera.h"\nvoid setup(){ Serial.begin(115200); camera_config_t c = {}; ${pins} ${set} esp_err_t e = esp_camera_init(&c); Serial.printf("init 0x%x\\n", e); }\nvoid loop(){ ${body} }`
+  const LOOP = 'camera_fb_t *fb = esp_camera_fb_get(); if (!fb) { Serial.println("none"); delay(500); return; } Serial.printf("%ux%u %u\\n", fb->width, fb->height, fb->len);'
+
+  it('照片的大小、快慢和格式都对得上', () => {
+    const s = run(shoot(LOOP + ' esp_camera_fb_return(fb);'), 1.8, camRig()), L = s.serialOut.trim().split(/\r?\n/); expect(L[0]).toBe('init 0x0'); expect(L[1]).toMatch(/^640x480 (2|3)\d{4}$/); expect(L.length).toBeGreaterThan(9); expect(L.length).toBeLessThan(23); expect(T(s)).toEqual([])
+    const g = run(shoot(LOOP + ' Serial.println(fb->buf[60*160+80]); esp_camera_fb_return(fb);', 'c.pixel_format=PIXFORMAT_GRAYSCALE; c.frame_size=FRAMESIZE_QQVGA; c.fb_count=1;'), 1, camRig()); expect(g.serialOut).toContain('160x120 19200'); const v = Number(g.serialOut.trim().split(/\s+/).at(-1)); expect(v).toBeGreaterThan(20); expect(v).toBeLessThan(250)
+  })
+  it('排线没插紧报 0x105；引脚表抄错会花；照片不还就没有下一张；引脚被占会提醒', () => {
+    const a = run(shoot(''), 0.8, camRig(false)); expect(a.serialOut).toContain('init 0x105'); expect(T(a)).toContain('板子找不到摄像头，报了 0x105')
+    const b = run(shoot(LOOP + ' esp_camera_fb_return(fb);', undefined, PINS.replace('pin_d1=5', 'pin_d1=15')), 1, camRig()); expect(b.serialOut).toContain('init 0x0'); expect(T(b)).toContain('引脚表和这块板子对不上')
+    const c = run(shoot(LOOP), 6, camRig()); expect(c.serialOut.match(/640x480/g)!.length).toBe(2); expect(c.serialOut).toContain('none'); expect(T(c)).toContain('照片没有还回去，拿不到下一张')
+    expect(diagnose(run(shoot(''), 0.8, camRig(true, 'hall', [w('esp.25', 'a5')]))).map(x => x.title)).toContain('GPIO 25 已经被摄像头占了')
+    expect(run(shoot(''), 0.8, espC).serialOut).toContain('init 0x105')
+  })
+  it('猫走过时画面在变，空走廊不变，关了灯全是噪点', () => {
+    const diff = (view: string, t: number) => { const a = grey(paint(view, t, 160, 120)), b = grey(paint(view, t + 0.12, 160, 120)); let n = 0; for (let y = 0; y < 15; y++) for (let x = 0; x < 20; x++) { const i = (y * 8 + 4) * 160 + x * 8 + 4; if (Math.abs(a[i] - b[i]) > 25) n++ } return n }
+    expect(diff('hall', 2)).toBe(0); expect([1.2, 2, 2.6, 3.2].filter(t => diff('cat', t) > 3).length).toBeGreaterThanOrEqual(3); expect(diff('dark', 2)).toBeGreaterThan(10)
+  })
+  it('没引入头文件时会提醒；UNO 用不了', () => {
+    expect(err('void setup(){ esp_camera_fb_get(); }\nvoid loop(){}', espC)!.tip).toContain('esp_camera.h')
+    expect(err('#include <ESP_I2S.h>\nvoid setup(){}\nvoid loop(){}')!.msg).toContain('用不了')
+    expect(err('#include "esp_camera.h"\nvoid setup(){\n int a=1\n}\nvoid loop(){}', espC)).toMatchObject({ line: 3 })
   })
 })

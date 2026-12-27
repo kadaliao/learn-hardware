@@ -20,7 +20,9 @@ export function Inspector() {
   const d = PARTS[p.type]
   return (
     <div className="insp" role="group" aria-label={d.name}><b>{d.name}</b>
-      {d.props?.map(q => q.kind === 'choice'
+      {d.props?.map(q => q.kind === 'act'
+        ? <button key={q.key} className="ib act" onClick={() => (L.running ? L.sim?.press(p.id, true) : L.say('先通电，它才有反应'))}>{q.label}</button>
+        : q.kind === 'choice'
         ? q.options.length > 5
           ? <label key={q.key}>{q.label}<select id={'p-' + q.key} value={String(p.props[q.key])} onChange={e => { const o = q.options.find(x => String(x.v) === e.target.value)!; L.edit(k => { k.parts.find(x => x.id === p.id)!.props[q.key] = o.v }) }}>{q.options.map(o => <option key={String(o.v)} value={String(o.v)}>{o.label}</option>)}</select></label>
           : <div key={q.key} className="seg2" role="group" aria-label={q.label}>{q.options.map(o => <button key={String(o.v)} aria-pressed={p.props[q.key] === o.v} onClick={() => (q.live ? L.setProp(p.id, q.key, o.v) : L.edit(k => { k.parts.find(x => x.id === p.id)!.props[q.key] = o.v }))}>{o.label}</button>)}</div>

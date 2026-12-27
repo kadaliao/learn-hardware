@@ -16,7 +16,7 @@ export const mic: Film = {
   id: 'mic', bg: '#0b4668', v: { h: 0, z: 9, k: 3 }, solved: { h: 3, z: 9, k: 0 }, poster: { i: 2, t: 5 },
   beats: [
     { say: '声音，就是空气在推来推去。麦克风里，有一片很薄很薄的膜，跟着空气一起晃。' },
-    { say: '你来拍三下手，看看它听见了什么。', stop: { kind: 'tap', until: v => v.h >= 3 && v.z > 0.7, need: 3, hint: '点那双手', targets: [{ x: 220, y: 330, r: 110, name: '拍手', set: v => { v.h = Math.min(3, v.h + 1); v.z = 0; tone.play(1500, 0.03) } }] } },
+    { say: '你来拍三下手，看看它听见了什么。', stop: { kind: 'tap', until: v => v.h >= 3 && v.z > 0.7, need: 3, hint: '点那双手', targets: [{ x: 220, y: 330, r: 110, name: '拍手', set: v => { tone.play(1500, 0.03); if (v.h < 3) { v.h++; v.z = 0 } } }] } },
     { say: '板子每秒钟，要量它一万六千次。每量一次，就记下一个数字。声音，就这样变成了数字。' },
     { say: '要是量得太慢呢？把次数往下拖，看看波形还像不像。', stop: { kind: 'play', ctl: { key: 'k', label: '每秒量多少次', min: 0, max: 3, step: 1, show: v => RATE[v] * 1000 + ' 次' }, until: v => v.k === 0, hint: '拖到最左边' } },
     { say: '细节全丢了，听起来，就像隔着一堵墙。录人说话，一万六千次就够了。' },

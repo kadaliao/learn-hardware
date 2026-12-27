@@ -1,4 +1,4 @@
-import type { Alert, Sim } from './sim'
+import { CAM_PINS, type Alert, type Sim } from './sim'
 import { PARTS } from './parts'
 
 /** 电路医生：不等烧坏，先看出毛病。只看结构和当前读数，规则宁缺毋滥。 */
@@ -11,6 +11,7 @@ export function diagnose(sim: Sim): Alert[] {
   const degree = new Map<string, number>()
   for (const p of c.parts) for (const pin of PARTS[p.type].pins) { if (PARTS[p.type].kind === 'mcu') continue; const n = net(p.id + '.' + pin.id); degree.set(n, (degree.get(n) ?? 0) + 1) }
   const hasMcu = (n: string) => !!mcu && PARTS[mcu.inst.type].pins.some(p => net(mcu.inst.id + '.' + p.id) === n)
+  const hasWire = (t: string) => c.wires.some(w => w.a === t || w.b === t)
   const dangling = (t: string) => { const n = net(t); return (degree.get(n) ?? 0) < 2 && !hasMcu(n) }
 
   for (const p of sim.parts.values()) {
@@ -30,6 +31,11 @@ export function diagnose(sim: Sim): Alert[] {
     if (inst.type === 'stepper') {
       if (mcu && net(inst.id + '.vcc') === net(mcu.inst.id + '.3V3')) add('step33', 'warn', '3.3V 带不动步进电机', '28BYJ-48 要 5V，两组线圈同时通电时约 240 mA。接到 5V（ESP32 上是 VIN）或者独立电源。', inst.id)
       if (st.powered && st.idle > 2.5 && (st.iAvg ?? 0) > 0.08) add('step-hold', 'info', '它停着不动，也在吃电', `线圈还通着 ${((st.iAvg ?? 0) * 1000).toFixed(0)} mA，时间长了会发烫。不用它使劲的时候，把四个引脚都写成 LOW。`, inst.id)
+    }
+    if (inst.type === 'mic' && st.powered && dangling(inst.id + '.lr')) add('mic-lr', 'warn', '麦克风的 L/R 悬空了', '它要靠这只脚决定在左声道还是右声道说话。悬空的话，有时听得见，有时全是 0。接到 GND，就固定在左边。', inst.id)
+    if (inst.type === 'camera' && mcu) {
+      if (sim.board === 'uno') add('cam-uno', 'warn', 'UNO 带不动摄像头', '一张 160×120 的黑白小图就要 19200 字节，UNO 的内存一共才 2048 字节。换成带摄像头座的 ESP32。', inst.id)
+      else { const taken = [...Object.values(CAM_PINS), 16, 17].filter(n => n >= 0 && hasWire(mcu.inst.id + '.' + n)); if (taken.length) add('cam-taken', 'warn', `GPIO ${taken.join('、')} 已经被摄像头占了`, '摄像头座在板子里占用了 14 个引脚，外挂内存又占了 16 和 17。把线换到 13、32 或 33。', inst.id) }
     }
     if (inst.type === 'motor' && mcu) {
       for (const q of sim.pins.values()) if (q.net && (q.net === net(inst.id + '.p') || q.net === net(inst.id + '.n'))) add('motor-pin', 'warn', '不要用引脚直接带马达', '马达要几百毫安，引脚只能给 20 毫安。中间加一个 MOS 管，由引脚去控制它。', inst.id)

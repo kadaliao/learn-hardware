@@ -13,6 +13,8 @@ export type Lib = {
   consts: Record<string, { v: any; ty: T }>
   headers: Record<string, string>
   defines: Record<string, string>
+  /** 引入某个头文件时，一并带进来的类型定义。必须写在一行里，行号才不会错位 */
+  prelude?: Record<string, string>
 }
 
 type Sym = { kind: 'l' | 'g' | 'o'; slot: number; ty: T; ref: boolean; isConst?: boolean; name: string }
@@ -44,6 +46,7 @@ export function compile(src: string, board: 'uno' | 'esp32', lib: Lib): Module {
   const IB: 16 | 32 = board === 'uno' ? 16 : 32
   const INTT = INT(IB, true)
   const boardName = board === 'uno' ? 'Arduino UNO' : 'ESP32'
+  for (const [h, text] of Object.entries(lib.prelude ?? {})) if (new RegExp('^[ \\t]*#[ \\t]*include[ \\t]*[<"]' + h.replace('.', '\\.') + '[>"]', 'm').test(src)) src = text + ' ' + src
   const prog = parse(src, { intBits: IB, classes: new Set(Object.keys(lib.classes)), defines: lib.defines })
 
   for (const inc of prog.includes) {

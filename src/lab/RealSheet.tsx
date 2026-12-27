@@ -10,10 +10,11 @@ import type { Lab } from '../content/types'
 import { Icon } from '../ui/icons'
 
 const spec = (p: Inst) => p.type === 'resistor' ? fmtOhm(p.props.ohms) : p.type === 'capacitor' ? fmtFarad(p.props.farads) : p.type === 'led' ? LED_COLORS[p.props.color]?.name + '色 5mm' : p.type === 'pot' ? '10 kΩ' : p.type === 'battery' ? ({ aa2: '2 节 5 号', aa4: '4 节 5 号', lipo: '锂电池 3.7V', '9v': '9V 方电池' } as any)[p.props.kind] : ''
-const NAME: Record<string, string> = { uno: 'Arduino UNO R3 或兼容板', esp32: 'ESP32 DevKit 开发板（WROOM-32）', nmos: '逻辑电平 MOS 管 IRLZ44N', diode: '二极管 1N4007', motor: '直流小马达或水泵', stepper: '步进电机 28BYJ-48，连同 ULN2003 驱动板（通常成套卖）' }
+const NAME: Record<string, string> = { uno: 'Arduino UNO R3 或兼容板', esp32: 'ESP32 DevKit 开发板（WROOM-32）', nmos: '逻辑电平 MOS 管 IRLZ44N', diode: '二极管 1N4007', motor: '直流小马达或水泵', stepper: '步进电机 28BYJ-48，连同 ULN2003 驱动板（通常成套卖）', mic: 'I²S 数字麦克风模块 INMP441', camera: '摄像头 OV2640（多数随板子一起卖）' }
 function buildSheet(c: Circuit) {
   const bom = new Map<string, number>()
-  for (const p of c.parts) { const k = [NAME[p.type] ?? PARTS[p.type].name, spec(p)].filter(Boolean).join('，'); bom.set(k, (bom.get(k) ?? 0) + 1) }
+  const cam = c.parts.some(p => p.type === 'camera')
+  for (const p of c.parts) { const k = [(cam && p.type === 'esp32' ? '带摄像头座和 PSRAM 的 ESP32（例如 ESP32-WROVER CAM）' : NAME[p.type]) ?? PARTS[p.type].name, spec(p)].filter(Boolean).join('，'); bom.set(k, (bom.get(k) ?? 0) + 1) }
   const nets = new Nets(c), groups = new Map<string, { p: Inst; pin: string }[]>()
   for (const p of c.parts) { const seen = new Set<string>(); for (const q of PARTS[p.type].pins) { const n = nets.net(p.id + '.' + q.id), nm = pinName(p.type, q.id); if (seen.has(n + nm)) continue; seen.add(n + nm); if (!groups.has(n)) groups.set(n, []); groups.get(n)!.push({ p, pin: nm }) } }
   const rank = (g: { p: Inst; pin: string }[]) => { const m = g.find(x => PARTS[x.p.type].kind === 'mcu'); return !m ? 3 : /GND/.test(m.pin) ? 1 : /V/.test(m.pin) ? 0 : 2 }

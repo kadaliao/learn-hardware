@@ -40,7 +40,7 @@ export const buzzer: Film = {
     { say: '一片薄薄的铁片，怎么会唱歌？' },
     { say: '通电，它弯过去。断电，它弹回来。一来一回，推了一下空气，就是嗒的一声。' },
     { say: '每秒来回四百四十次，你听见的就不再是嗒嗒声，而是一个音：拉。' },
-    { say: '你来弹。依次点亮 Do，Re，Mi。', stop: { kind: 'tap', until: v => v.h >= 3 && v.z > 0.5, hint: '从左往右点，它真的会响', no: '顺序是 Do、Re、Mi。', targets: [0, 1, 2].map(k => ({ x: 285 + k * 118, y: 430, r: 48, name: NOTE[k][0], ok: v => v.h >= 3 || v.h === k || v.k === k, set: v => { if (v.h === k) v.h++; v.k = k; v.z = 0; tone.play(NOTE[k][1] * 2) } })) } },
+    { say: '你来弹。依次点亮 Do，Re，Mi。', stop: { kind: 'tap', until: v => v.h >= 3 && v.z > 0.5, hint: '从左往右点，它真的会响', no: '顺序是 Do、Re、Mi。', targets: [0, 1, 2].map(k => ({ x: 285 + k * 118, y: 430, r: 48, name: NOTE[k][0], ok: v => v.h >= 3 || v.h === k || v.k === k, set: v => { if (v.h < 3) v.z = 0; if (v.h === k) v.h++; v.k = k; tone.play(NOTE[k][1] * 2) } })) } },
     { say: '来回得越快，音就越高。快一倍，正好高一个八度。' },
     { say: '有一种蜂鸣器，通电就自己叫，只会一个调。想让它唱歌，该买哪种？', stop: { kind: 'choice', o: ['有源的，它自己会响', '无源的，听你指挥'], a: 1, no: '自己会响的那种，音高早就定死了。' } },
     { say: '买无源的。写一句 tone，告诉它频率，它就唱。' },

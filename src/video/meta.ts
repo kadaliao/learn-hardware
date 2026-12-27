@@ -64,8 +64,8 @@ export const VIDEOS: VideoMeta[] = [
   V('garden', '跟着做：会浇水的花盆', '给花请一个管家，再给管家上一道保险。', ['project', 'transistor', 'adc'], 'lab-plant', '回工作台，做完最后一步', { shelf: 'build', lab: 'plant' }),
   V('pal', '跟着做：桌面 AI 小搭子', '它有脸，有心情，有耳朵，还有一个远处的大脑。', ['aiot', 'http', 'oled'], 'lab-ai-pal', '回工作台，做完最后一步', { shelf: 'build', lab: 'ai-pal' }),
 
-  V('mic', '让板子长出耳朵', '一秒钟量一万六千次，把声音变成数字。', ['aiot', 'adc'], 'lab-ai-pal', '去做桌面小搭子', { shelf: 'more' }),
-  V('camera', '让板子睁开眼睛', '多少个格子，才算看得清？', ['aiot', 'esp32'], 'node-aiot', '去读大模型这一课', { shelf: 'more' }),
+  V('mic', '让板子长出耳朵', '一秒钟量一万六千次，把声音变成数字。', ['aiot', 'adc'], 'lab-clap', '去让它听见掌声', { shelf: 'more' }),
+  V('camera', '让板子睁开眼睛', '多少个格子，才算看得清？', ['aiot', 'esp32'], 'lab-eye', '去让板子拍一张照片', { shelf: 'more' }),
   V('stepper', '一步一步，转得刚刚好', '数着步子走，不用看也知道到了哪里。', ['servo', 'transistor'], 'lab-stepper', '去让它走准四分之一圈', { shelf: 'more' }),
 ]
 export const VIDEO_META: Record<string, VideoMeta> = Object.fromEntries(VIDEOS.map(v => [v.id, v]))
