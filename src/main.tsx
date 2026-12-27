@@ -6,5 +6,7 @@ import './styles/brain.css'
 import './styles/lesson.css'
 import './styles/video.css'
 import { App } from './App'
+import { noSelectAll } from './ui/noSelectAll'
 
+noSelectAll()
 createRoot(document.getElementById('root')!).render(<App />)
