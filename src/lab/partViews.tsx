@@ -206,6 +206,33 @@ function Servo({ inst }: { inst: Inst }) {
     </g>
   )
 }
+/** 左边是电机，右边是驱动板。板上四颗小灯，亮的就是正在通电的那组线圈 */
+function Stepper({ inst }: { inst: Inst }) {
+  const h = useRef<SVGGElement>(null), t = useRef<SVGTextElement>(null), L = useRef<SVGGElement>(null)
+  useTick(() => {
+    const s = st(inst.id), p = s?.pos ?? 0
+    h.current?.setAttribute('transform', `translate(44 42) rotate(${s?.angle ?? 0})`)
+    if (t.current) t.current.textContent = Math.round(p) + ' 步'
+    if (L.current) [...L.current.children].forEach((c, i) => c.setAttribute('fill', s?.coil?.[i] ? '#ff4b3e' : '#5b2530'))
+  }, [inst.id])
+  return (
+    <g>
+      <path d="M78 40 C92 34 92 40 102 34 M78 44 C92 39 92 45 102 39 M78 48 C92 44 92 50 102 44" stroke="#f0a02b" strokeWidth={1.8} fill="none" /><path d="M78 52 C92 49 92 55 102 49" stroke="#5aa6e8" strokeWidth={1.8} fill="none" />
+      <rect x={-2} y={34} width={92} height={16} rx={7} fill="#c5cad6" stroke={INK} strokeWidth={0.7} /><circle cx={5} cy={42} r={2.8} fill={INK} /><circle cx={83} cy={42} r={2.8} fill={INK} />
+      <circle cx={44} cy={42} r={33} fill="#dfe3ee" stroke={INK} strokeWidth={0.9} /><rect x={32} y={70} width={24} height={9} rx={2} fill="#3b7df0" stroke={INK} strokeWidth={0.7} />
+      {Array.from({ length: 24 }, (_, k) => <path key={k} d={k % 6 ? 'M0 -30V-27.5' : 'M0 -30V-25'} transform={`translate(44 42) rotate(${k * 15})`} stroke={INK} strokeWidth={k % 6 ? 0.6 : 1.3} />)}
+      <g ref={h} transform="translate(44 42)"><path d="M-3.4 0 L-1.6 -23 H1.6 L3.4 0Z" fill="#e23d36" stroke={INK} strokeWidth={0.7} /><circle r={6.5} fill="#ffd02e" stroke={INK} strokeWidth={0.8} /><path d="M-3.4 -2.4H3.4M-3.4 2.4H3.4" stroke={INK} strokeWidth={0.8} /></g>
+      {inst.props.jam && <g transform="translate(20 42) rotate(-90) scale(1.7)" style={{ pointerEvents: 'none' }}><path d="M-9 -16 h18 v14 a9 9 0 0 1 -18 0z" fill="#f3c7a5" stroke={INK} strokeWidth={0.8} /><path d="M-4.5 -4v9M0 -4v11M4.5 -4v9" stroke={INK} strokeWidth={0.6} /></g>}
+      <rect x={100} y={6} width={86} height={80} rx={4} fill="#1d7a4c" stroke={INK} strokeWidth={0.8} />
+      <rect x={106} y={26} width={13} height={34} rx={1.5} fill="#f7f8fb" stroke={INK} strokeWidth={0.6} /><rect x={128} y={34} width={50} height={16} rx={1.5} fill="#2a2a33" /><text x={153} y={44.6} textAnchor="middle" fontSize={6.6} fill="#c9cde0">ULN2003</text>
+      <g ref={L}>{[0, 1, 2, 3].map(i => <circle key={i} cx={132 + i * 13} cy={18} r={4} fill="#5b2530" stroke="#fff" strokeWidth={0.8} />)}</g>
+      {['A', 'B', 'C', 'D'].map((c, i) => <text key={c} x={132 + i * 13} y={30} textAnchor="middle" fontSize={5.6} fill="#fff" fontWeight={600}>{c}</text>)}
+      <text ref={t} x={153} y={61} textAnchor="middle" fontSize={8} fill="#fff" fontWeight={600}>0 步</text>
+      <path d="M110 86v14M120 86v14M130 86v14M140 86v14M160 86v14M170 86v14" stroke="#8d919c" strokeWidth={1.6} /><Pins type="stepper" />
+      {['IN1', 'IN2', 'IN3', 'IN4', '', '−', '+'].map((l, i) => l && <text key={l} x={110 + i * 10} y={i > 4 ? 80 : 78} textAnchor="middle" fontSize={i > 4 ? 9 : 4.8} fill="#fff" fontWeight={600}>{l}</text>)}
+    </g>
+  )
+}
 function Sonar({ inst }: { inst: Inst }) {
   const w = useRef<SVGGElement>(null)
   useTick(() => { const s = st(inst.id); if (!w.current) return; const on = s?.powered && s.pings; w.current.style.display = on ? '' : 'none'; if (on) [...w.current.children].forEach((c, i) => { const p = (performance.now() / 900 + i / 3) % 1; c.setAttribute('transform', `translate(75 ${-8 - p * 46}) scale(${0.5 + p})`); c.setAttribute('opacity', String((1 - p) * 0.8)) }) }, [inst.id])
@@ -388,7 +415,7 @@ function Esp({ inst }: { inst: Inst }) {
   )
 }
 
-const VIEWS: Record<string, (p: { inst: Inst }) => ReactNode> = { resistor: Resistor, led: Led, diode: Diode, capacitor: Cap, ldr: Ldr, ntc: Ntc, button: Button, pot: Pot, npn: Transistor, nmos: Transistor, buzzer: Buzzer, bulb: Bulb, motor: Motor, servo: Servo, ultrasonic: Sonar, dht: Dht, oled: Oled, neopixel: Neo, relay: Relay, soil: Soil, pir: Pir, battery: Battery, uno: Uno, esp32: Esp }
+const VIEWS: Record<string, (p: { inst: Inst }) => ReactNode> = { resistor: Resistor, led: Led, diode: Diode, capacitor: Cap, ldr: Ldr, ntc: Ntc, button: Button, pot: Pot, npn: Transistor, nmos: Transistor, buzzer: Buzzer, bulb: Bulb, motor: Motor, servo: Servo, stepper: Stepper, ultrasonic: Sonar, dht: Dht, oled: Oled, neopixel: Neo, relay: Relay, soil: Soil, pir: Pir, battery: Battery, uno: Uno, esp32: Esp }
 export const PartView = memo(function PartView({ inst }: { inst: Inst }) {
   const V = VIEWS[inst.type]
   return inst.ends ? <V inst={inst} /> : <g transform={`translate(${inst.x * U} ${inst.y * U})`}><V inst={inst} /></g>

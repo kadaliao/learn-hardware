@@ -37,7 +37,7 @@ export const NODES: Node[] = [
   N('dht', '温湿度', 'io', 57.5, 32, '最适合新手的第一个传感器。', ['station', 'mqtt'], { video: 'dht' }),
   N('ultrasonic', '超声波测距', 'io', 69, 36, '像蝙蝠一样看世界。', ['radar'], { video: 'ultrasonic', cases: ['five-volt'] }),
   N('buzzer', '蜂鸣器', 'io', 66.5, 50, '频率就是音高。', ['radar'], { video: 'buzzer' }),
-  N('servo', '舵机', 'io', 72.5, 81.5, '机器人的关节。', ['servo'], { video: 'servo' }),
+  N('servo', '舵机', 'io', 72.5, 81.5, '机器人的关节。', ['servo', 'stepper'], { video: 'servo' }),
   N('i2c', 'I²C 总线', 'io', 78.5, 45.5, '两根线，挂上一百个设备。', ['station', 'cloud'], { video: 'i2c', cases: ['blank-oled'] }),
   N('oled', 'OLED 屏幕', 'io', 87, 53, '让作品有一张脸。', ['station', 'cloud', 'ai-pal'], { video: 'i2c', cases: ['blank-oled'] }),
   N('neopixel', 'WS2812 彩灯', 'io', 82, 77.5, '一根线控制一整条灯。', ['rainbow', 'ai-pal'], { video: 'neopixel' }),

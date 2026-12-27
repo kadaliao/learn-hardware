@@ -148,3 +148,44 @@ describe('求解器', () => {
     expect(bad).toBe(0)
   })
 })
+
+describe('步进电机', () => {
+  const rig = (board: any, pins: string[], v = '5V'): Circuit => ({ parts: [board, { id: 'sm', type: 'stepper', x: 7, y: -13, props: { jam: false } }], wires: [w(board.id + '.' + v, 'sm.vcc'), w(board.id + '.GND.1', 'sm.gnd'), ...pins.map((p, i) => w(board.id + '.' + p, 'sm.in' + (i + 1)))] })
+  const U = rig(uno, ['8', '9', '10', '11'])
+  const lib = (order: string, body: string, setup = 'motor.setSpeed(12);') => `#include <Stepper.h>\nStepper motor(2048, ${order});\nvoid setup(){ ${setup} ${body} }\nvoid loop(){}`
+  const st = (s: Sim) => s.part('sm')!.st
+  const titles = (s: Sim) => [...s.alerts.values()].map(a => a.title)
+  const seq = (steps: string, us: number) => `int p[4]={8,9,10,11}; int q[][4]={${steps}};\nvoid setup(){ for(int i=0;i<4;i++) pinMode(p[i],OUTPUT); }\nvoid loop(){ for(int k=0;k<(int)(sizeof(q)/sizeof(q[0]));k++){ for(int i=0;i<4;i++) digitalWrite(p[i],q[k][i]); delayMicroseconds(${us}); } }`
+  const ONE = '{1,0,0,0},{0,1,0,0},{0,0,1,0},{0,0,0,1}'
+
+  it('Stepper 库：512 步正好四分之一圈，再退回来', () => {
+    const s = run(lib('8,10,9,11', 'motor.step(512);'), 1.7, U)
+    expect(st(s).pos).toBeCloseTo(512, 0); expect(st(s).angle).toBeCloseTo(90, 0); expect(titles(s)).toEqual([])
+    const b = run(lib('8,10,9,11', 'motor.step(300); motor.step(-300);'), 2, U)
+    expect(Math.abs(st(b).pos)).toBeLessThan(1); expect(titles(b)).toEqual([])
+  })
+  it('引脚写成 1、2、3、4 的顺序，或者两根信号线插反：只抖不转，并且说得出原因', () => {
+    for (const s of [run(lib('8,9,10,11', 'motor.step(512);'), 1.7, U), run(seq(ONE, 3000), 1.5, rig(uno, ['8', '10', '9', '11']))]) {
+      expect(Math.abs(st(s).pos)).toBeLessThan(6); expect(titles(s)).toEqual(['步进电机只抖不转'])
+    }
+  })
+  it('每步 2 毫秒跟得上，1 毫秒就丢步；半步走法转得一样稳', () => {
+    const ok = run(seq(ONE, 2000), 1, U); expect(st(ok).pos).toBeGreaterThan(400); expect(st(ok).lost).toBe(0); expect(titles(ok)).toEqual([])
+    const no = run(seq(ONE, 1000), 1, U); expect(Math.abs(st(no).lost)).toBeGreaterThan(50); expect(titles(no)).toEqual(['步进电机跟不上，丢步了'])
+    const half = run(seq('{1,0,0,0},{1,1,0,0},{0,1,0,0},{0,1,1,0},{0,0,1,0},{0,0,1,1},{0,0,0,1},{1,0,0,1}', 1200), 1, U); expect(st(half).pos).toBeGreaterThan(300); expect(titles(half)).toEqual([])
+    const back = run(seq('{0,0,0,1},{0,0,1,0},{0,1,0,0},{1,0,0,0}', 2000), 1, U); expect(st(back).pos).toBeLessThan(-400)
+  })
+  it('没写 setSpeed 会提醒；没接电源就不动', () => {
+    const s = run(lib('8,10,9,11', 'motor.step(200);', ''), 0.6, U); expect(titles(s)).toContain('还没告诉步进电机转多快')
+    const off = run(lib('8,10,9,11', 'motor.step(200);'), 0.8, { ...U, wires: U.wires.slice(1) }); expect(st(off).pos).toBe(0)
+  })
+  it('ESP32 的 3.3V 信号也推得动，供电用 VIN', () => {
+    const s = run(`#include <Stepper.h>\nStepper motor(2048, 25, 27, 26, 33);\nvoid setup(){ motor.setSpeed(12); motor.step(512); }\nvoid loop(){}`, 2.2, rig(esp, ['25', '26', '27', '33'], 'VIN'))
+    expect(st(s).pos).toBeCloseTo(512, 0); expect(titles(s)).toEqual([])
+  })
+  it('两组线圈同时通电约 240 mA，断开以后不再吃电', () => {
+    const s = run(lib('8,10,9,11', 'motor.step(8);'), 0.6, U); expect(st(s).iAvg! * 1000).toBeGreaterThan(200); expect(st(s).iAvg! * 1000).toBeLessThan(260)
+    const r = run(lib('8,10,9,11', 'motor.step(8); delay(10); for(int i=8;i<12;i++) digitalWrite(i,LOW);'), 0.8, U); expect(st(r).iAvg! * 1000).toBeLessThan(2); expect(st(r).pos).toBeCloseTo(8, 0)
+    const m = run(lib('8,10,9,11', 'for(int n=0;n<8;n++){ motor.step(64); delay(10); for(int i=8;i<12;i++) digitalWrite(i,LOW); delay(20); }'), 1.9, U); expect(st(m).pos).toBeCloseTo(512, 0); expect(st(m).lost).toBe(0)
+  })
+})

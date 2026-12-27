@@ -317,6 +317,48 @@ export const PARTS: Record<string, PartDef> = {
       })
     },
   },
+  stepper: {
+    type: 'stepper', name: '步进电机 28BYJ-48', what: '给一下走一格，2048 格正好一圈。带 ULN2003 驱动板', kind: 'module', group: '输出',
+    pins: [{ id: 'in1', label: 'IN1', x: 11, y: 10 }, { id: 'in2', label: 'IN2', x: 12, y: 10 }, { id: 'in3', label: 'IN3', x: 13, y: 10 }, { id: 'in4', label: 'IN4', x: 14, y: 10 }, { id: 'gnd', label: '－（GND）', x: 16, y: 10 }, { id: 'vcc', label: '＋（5V）', x: 17, y: 10 }],
+    w: 19, h: 10, defaults: { jam: false },
+    props: [{ key: 'jam', label: '转轴', kind: 'choice', options: [{ v: false, label: '没有阻挡' }, { v: true, label: '用手挡住' }], live: true }],
+    build: c => {
+      const v = c.n('vcc'), g = c.n('gnd'), I = ['in1', 'in2', 'in3', 'in4'].map(c.n), st = c.st
+      // pos：转子实际走到第几格；goal：线圈要它走到第几格。0 是 A、B 两组同时通电的位置
+      st.coil = [0, 0, 0, 0]; st.pos = 0; st.lost = 0; st.still = 0; st.idle = 0; st.rate = 0
+      let goal = 0, at = 0, bad = 0, held = 0, null2 = false
+      const wrap = (d: number) => ((((d + 2) % 4) + 4) % 4) - 2
+      c.s.elements.push({
+        stamp: s => { for (const k of I) s.g(k, g, 1 / 3900); s.g(v, g, Math.max(1e-6, st.coil.reduce((a: number, b: number) => a + b, 0) / 42)) },
+        commit: s => {
+          const vs = s.v(v) - s.v(g), on = I.map(k => (s.v(k) - s.v(g) > 2 && vs > 2.5 ? 1 : 0)), n = on[0] + on[1] + on[2] + on[3]
+          const fx = on[0] - on[2], fy = on[1] - on[3], pull = Math.min(1, Math.hypot(fx, fy)) * Math.min(1.2, vs / 5), was = st.pos
+          st.powered = vs > 2.5; st.i = Math.max(0, vs) * Math.max(1e-6, n / 42); smooth(st, 'iAvg', st.i, s.dt)
+          if (on.some((q, k) => q !== st.coil[k])) {
+            const none = n > 1 && pull < 0.5
+            if (none && !null2) bad++ // 对面两组一起通电，力气抵消
+            null2 = none
+            if (pull > 0.5) {
+              const d = wrap(Math.atan2(fy, fx) / (Math.PI / 2) - 0.5 - goal)
+              if (Math.abs(d) > 1.9) { bad++; goal = st.pos + wrap(Math.atan2(fy, fx) / (Math.PI / 2) - 0.5 - st.pos) } else { goal += d; bad = Math.max(0, bad - 0.25); if (d) { st.gap = s.time - at; at = s.time } }
+            }
+            st.coil = on; st.idle = 0
+          } else st.idle += s.dt
+          if (c.inst.props.jam && !st.jam) held = st.pos
+          st.jam = !!c.inst.props.jam
+          if (pull > 0.2) st.pos += 748 * pull * Math.sin(((Math.atan2(fy, fx) / (Math.PI / 2) - 0.5 - st.pos) * Math.PI) / 2) * s.dt
+          if (st.jam) st.pos = Math.max(held - 0.4, Math.min(held + 0.4, st.pos))
+          st.angle = (st.pos / 2048) * 360
+          st.rate += ((st.pos - was) / s.dt - st.rate) * Math.min(1, s.dt * 12)
+          st.still = Math.abs(st.rate) < 3 ? st.still + s.dt : 0
+          st.lost = Math.abs(goal - st.pos) > 2.5 ? Math.round(goal - st.pos) : 0
+          if (bad >= 6) c.sim.alert('step-order', 'warn', '步进电机只抖不转', '线圈没有按 IN1、IN2、IN3、IN4 的顺序挨个通电，磁铁被来回拉扯。先查四根信号线的顺序。如果用的是 Stepper 库，引脚要写成 IN1、IN3、IN2、IN4，中间两个对调。', c.inst.id)
+          else if (st.lost && st.jam) c.sim.alert('step-jam', 'info', '它被挡住了，自己却不知道', '代码照样在数步子，转轴并没有动。步进电机没有回报，丢掉的步数只能靠重新回零找回来。', c.inst.id)
+          else if (st.lost && !c.sim.alerts.has('step-jam')) c.sim.alert('step-lost', 'warn', '步进电机跟不上，丢步了', `现在每 ${((st.gap ?? 0) * 1000).toFixed(1)} 毫秒就换一组线圈，磁铁还没转到位，下一组就亮了。这种小电机每一步至少留 2 毫秒，用 Stepper 库的话 setSpeed 不要超过 15。`, c.inst.id)
+        },
+      })
+    },
+  },
   ultrasonic: {
     type: 'ultrasonic', name: '超声波 HC-SR04', what: '喊一声，听回声，算出距离', kind: 'module', group: '传感',
     pins: [{ id: 'vcc', label: 'VCC 5V', x: 6, y: 8 }, { id: 'trig', label: 'TRIG 触发', x: 7, y: 8 }, { id: 'echo', label: 'ECHO 回声', x: 8, y: 8 }, { id: 'gnd', label: 'GND', x: 9, y: 8 }],

@@ -27,6 +27,10 @@ export function diagnose(sim: Sim): Alert[] {
       if (open.length === 1 && c.wires.length > 1) add('open-' + inst.id, 'info', `${p.def.name}有一只脚悬空`, `它的“${open[0].label}”没有连到任何东西，电流需要一个完整的圈才能流动。`, inst.id)
     }
     if (inst.type === 'servo' && st.vcc === undefined && mcu && net(inst.id + '.vcc') === net(mcu.inst.id + '.3V3')) add('servo33', 'warn', '3.3V 带不动舵机', 'SG90 需要 5V，启动时要几百毫安。接到 5V（ESP32 上是 VIN）或者独立电源。', inst.id)
+    if (inst.type === 'stepper') {
+      if (mcu && net(inst.id + '.vcc') === net(mcu.inst.id + '.3V3')) add('step33', 'warn', '3.3V 带不动步进电机', '28BYJ-48 要 5V，两组线圈同时通电时约 240 mA。接到 5V（ESP32 上是 VIN）或者独立电源。', inst.id)
+      if (st.powered && st.idle > 2.5 && (st.iAvg ?? 0) > 0.08) add('step-hold', 'info', '它停着不动，也在吃电', `线圈还通着 ${((st.iAvg ?? 0) * 1000).toFixed(0)} mA，时间长了会发烫。不用它使劲的时候，把四个引脚都写成 LOW。`, inst.id)
+    }
     if (inst.type === 'motor' && mcu) {
       for (const q of sim.pins.values()) if (q.net && (q.net === net(inst.id + '.p') || q.net === net(inst.id + '.n'))) add('motor-pin', 'warn', '不要用引脚直接带马达', '马达要几百毫安，引脚只能给 20 毫安。中间加一个 MOS 管，由引脚去控制它。', inst.id)
       const nm = sim.partsOf('nmos')[0]
@@ -41,7 +45,7 @@ export function diagnose(sim: Sim): Alert[] {
   }
   // 独立电源没有共地
   const b = sim.partsOf('battery')[0]
-  if (b && mcu && sim.partsOf('nmos').length + sim.partsOf('npn').length + sim.partsOf('servo').length > 0 && net(b.inst.id + '.n') !== net(mcu.inst.id + '.GND.1')) add('gnd', 'warn', '电池和板子没有共地', '两个电源的 GND 要连在一起，控制信号才有共同的“零点”。加一根线，把电池负极接到板子的 GND。', b.inst.id)
+  if (b && mcu && sim.partsOf('nmos').length + sim.partsOf('npn').length + sim.partsOf('servo').length + sim.partsOf('stepper').length > 0 && net(b.inst.id + '.n') !== net(mcu.inst.id + '.GND.1')) add('gnd', 'warn', '电池和板子没有共地', '两个电源的 GND 要连在一起，控制信号才有共同的“零点”。加一根线，把电池负极接到板子的 GND。', b.inst.id)
   // 代码和接线的引脚对不上
   if (sim.mod && mcu) for (const [pin, line] of sim.mod.pinsUsed) {
     const q = sim.pins.get(pin)

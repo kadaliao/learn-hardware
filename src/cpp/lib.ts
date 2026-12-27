@@ -201,6 +201,21 @@ const Servo_: ClassSpec = {
     writeMicroseconds: m(V, (vm, s, [us]) => vm.hal.servo(s.pin, us)), read: m(I32, (_, s) => s.deg), setPeriodHertz: m(V, () => 0),
   },
 }
+const Stepper_: ClassSpec = {
+  header: 'Stepper.h', make: (vm: any, [turn, ...pins]: any[]) => { for (const p of pins) vm.hal.pinMode(p, 1); return { turn, pins, n: 0, gap: 0, last: -1e9 } },
+  methods: {
+    setSpeed: m(V, (_, s, [rpm]) => { s.gap = rpm > 0 ? 6e7 / s.turn / rpm : 0 }), version: m(I32, () => 5),
+    step: m(V, (vm, s, [k]) => {
+      const left = Math.abs(Math.trunc(k)), dir = k < 0 ? -1 : 1
+      if (!left) return
+      if (!s.gap) vm.hint('stepper-speed', '还没告诉步进电机转多快', '先在 setup() 里写 motor.setSpeed(12);，单位是每分钟多少圈。没有这句，线圈换得太快，它只会原地发抖。')
+      const gap = Math.max(100, s.gap), from = Math.max(vm.now, s.last + gap)
+      vm.hal.stepTrain(s.pins, s.n, dir, left, from, gap)
+      s.n += dir * left; s.last = from + (left - 1) * gap
+      vm.sleep(s.last - vm.now)
+    }),
+  },
+}
 const DHT_: ClassSpec = {
   header: 'DHT.h', make: (_: any, [p]: any[]) => ({ pin: p, on: false }),
   methods: {
@@ -366,7 +381,7 @@ export function makeLib(board: 'uno' | 'esp32'): Lib {
   return {
     fns, consts,
     classes: {
-      String: String_, HardwareSerial: Serial_, TwoWire: Wire_, Servo: Servo_, DHT: DHT_, Adafruit_SSD1306: OLED_, Adafruit_NeoPixel: Neo_, IPAddress: IP, WiFiClass: WiFi_, WiFiClient: Client_, WiFiClientSecure: Client_, NetworkClient: Client_,
+      String: String_, HardwareSerial: Serial_, TwoWire: Wire_, Servo: Servo_, Stepper: Stepper_, DHT: DHT_, Adafruit_SSD1306: OLED_, Adafruit_NeoPixel: Neo_, IPAddress: IP, WiFiClass: WiFi_, WiFiClient: Client_, WiFiClientSecure: Client_, NetworkClient: Client_,
       WebServer: Web_, HTTPClient: Http_, PubSubClient: Mqtt_, JsonDocument: Json_, DynamicJsonDocument: Json_, StaticJsonDocument: Json_, JsonObject: Json_, JsonArray: Json_, JsonVariant: Json_, DeserializationError: DErr, Preferences: Prefs_, EspClass: Esp_,
     },
     instances: {
@@ -374,7 +389,7 @@ export function makeLib(board: 'uno' | 'esp32'): Lib {
       WiFi: { cls: 'WiFiClass', header: 'WiFi.h', boards: 'esp32', make: () => ({}) }, ESP: { cls: 'EspClass', boards: 'esp32', make: () => ({}) },
     },
     headers: {
-      'Arduino.h': '', 'Wire.h': '', 'SPI.h': '', 'Servo.h': 'uno', 'ESP32Servo.h': 'esp32', 'DHT.h': '', 'Adafruit_Sensor.h': '', 'Adafruit_GFX.h': '', 'Adafruit_SSD1306.h': '', 'Adafruit_NeoPixel.h': '', 'ArduinoJson.h': '', 'math.h': '', 'string.h': '', 'stdio.h': '', 'stdlib.h': '', 'stdint.h': '',
+      'Arduino.h': '', 'Wire.h': '', 'SPI.h': '', 'Servo.h': 'uno', 'ESP32Servo.h': 'esp32', 'Stepper.h': '', 'DHT.h': '', 'Adafruit_Sensor.h': '', 'Adafruit_GFX.h': '', 'Adafruit_SSD1306.h': '', 'Adafruit_NeoPixel.h': '', 'ArduinoJson.h': '', 'math.h': '', 'string.h': '', 'stdio.h': '', 'stdlib.h': '', 'stdint.h': '',
       'WiFi.h': 'esp32', 'WiFiClient.h': 'esp32', 'WiFiClientSecure.h': 'esp32', 'WebServer.h': 'esp32', 'HTTPClient.h': 'esp32', 'PubSubClient.h': 'esp32', 'Preferences.h': 'esp32', 'esp_sleep.h': 'esp32', 'driver/gpio.h': 'esp32', 'esp_wifi.h': 'esp32', 'freertos/FreeRTOS.h': 'esp32', 'freertos/task.h': 'esp32', 'freertos/queue.h': 'esp32', 'freertos/semphr.h': 'esp32',
     },
     defines: board === 'uno' ? { __AVR__: '1', ARDUINO_AVR_UNO: '1', ARDUINO: '10819' } : { ESP32: '1', ARDUINO_ARCH_ESP32: '1', ARDUINO: '10819' },

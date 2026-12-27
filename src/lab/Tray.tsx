@@ -4,7 +4,7 @@ import { autoPlace } from './Bench'
 import { PartIcon } from './partViews'
 import { lab } from './store'
 
-const ORDER = ['resistor', 'led', 'button', 'pot', 'capacitor', 'diode', 'nmos', 'npn', 'ldr', 'ntc', 'buzzer', 'dht', 'ultrasonic', 'pir', 'soil', 'oled', 'neopixel', 'servo', 'motor', 'relay', 'bulb', 'battery']
+const ORDER = ['resistor', 'led', 'button', 'pot', 'capacitor', 'diode', 'nmos', 'npn', 'ldr', 'ntc', 'buzzer', 'dht', 'ultrasonic', 'pir', 'soil', 'oled', 'neopixel', 'servo', 'stepper', 'motor', 'relay', 'bulb', 'battery']
 export type Placing = { type: string; x: number; y: number } | null
 
 /** 粉色防静电泡棉：元件扎在上面，拖走就用 */

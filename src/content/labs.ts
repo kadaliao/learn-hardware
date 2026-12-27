@@ -295,6 +295,41 @@ void loop() {
   delay(15);
 }
 `
+const STEP_COILS = `// 四组线圈轮流通电，磁铁就一格一格跟着走
+const int coil[4] = {8, 9, 10, 11};  // 依次接 IN1 到 IN4
+int gap = 400;                       // 每一格停多少毫秒
+long n = 0;                          // 走到第几格了
+
+void setup() {
+  for (int i = 0; i < 4; i++) pinMode(coil[i], OUTPUT);
+}
+
+void loop() {
+  for (int i = 0; i < 4; i++) digitalWrite(coil[i], i == n % 4);  // 每次只亮一组
+  n++;
+  delay(gap);
+}
+`
+const STEP_QUARTER = `#include <Stepper.h>
+
+// 这个库要求按 IN1、IN3、IN2、IN4 的顺序写，中间两个对调
+Stepper motor(2048, 8, 10, 9, 11);
+
+void rest() {               // 断开线圈，不吃电也不发烫
+  delay(10);                // 先等最后一格站稳
+  for (int p = 8; p <= 11; p++) digitalWrite(p, LOW);
+}
+
+void setup() {
+  motor.setSpeed(12);       // 每分钟 12 圈，超过 15 就容易丢步
+}
+
+void loop() {
+  motor.step(512);          // 2048 步一圈，512 步就是四分之一
+  rest();
+  delay(1500);
+}
+`
 const SERVO_SWEEP = `#include <Servo.h>
 
 Servo arm;
@@ -926,6 +961,20 @@ export const LABS: Lab[] = [
       { t: 'check', title: '让它自己来回摆', text: '用 for 循环从 0 数到 180，再数回来。这就是风扇摇头的原理。', answer: SERVO_SWEEP, auto: [['code', 'answer'], ['wait', 3600]], check: x => { const a = x.st('sv').angle ?? 90; if (x.code.includes('analogRead')) return false; if (a < 20) x.mem.lo = 1; if (a > 160) x.mem.hi = 1; return x.mem.lo && x.mem.hi } },
     ],
     real: ['一个小舵机还能用 USB 带，两个以上就要独立 5V 电源，并且共地。', '不要用手硬掰舵机的摆臂，里面的塑料齿轮会崩。'],
+  },
+  {
+    id: 'stepper', title: '走准每一步', blurb: '步进电机：不用看，数着步子就知道自己在哪。', nodes: ['servo', 'transistor'], board: 'uno', min: 10, code: STEP_COILS, libs: ['Stepper'],
+    parts: [uno, M('sm', 'stepper', 7, -13, { jam: false })],
+    steps: [
+      { t: 'wire', links: [['uno.5V', 'sm.vcc'], ['uno.GND', 'sm.gnd']], title: '先给驱动板供电', text: '电机的线圈吃电多，引脚带不动。力气从 5V 来，中间那块驱动板替引脚开关。' },
+      { t: 'wire', links: [['uno.8', 'sm.in1'], ['uno.9', 'sm.in2'], ['uno.10', 'sm.in3'], ['uno.11', 'sm.in4']], title: '接四根信号线', text: '8、9、10、11 依次接 IN1 到 IN4。顺序不能乱，乱了它只会发抖。' },
+      { t: 'check', title: '看四颗小灯轮流亮', text: '通电。亮的是正在通电的那组线圈。转轴几乎看不出动，因为里面有一组 64 倍的减速齿轮。', auto: [['wait', 2400]], check: x => { (x.st('sm').coil ?? []).forEach((c: number, i: number) => { if (c) x.mem[i] = 1 }); return !!(x.mem[0] && x.mem[1] && x.mem[2] && x.mem[3]) } },
+      { t: 'check', title: '让它真的转起来', text: '把 `gap` 改成 2，重新通电。再试试改成 1：太快了，磁铁跟不上，它就停在原地抖。', answer: STEP_COILS.replace('gap = 400; ', 'gap = 2;   '), auto: [['code', 'answer'], ['wait', 1200]], check: x => (x.st('sm').rate ?? 0) > 350 && !x.st('sm').lost },
+      { t: 'check', title: '每次正好四分之一圈', text: '换成 Stepper 库，一次走 512 步，停一停，再走。看指针是不是每次都停在大刻度上。', answer: STEP_QUARTER, auto: [['code', 'answer'], ['wait', 2600]], check: x => { const s = x.st('sm'), p = s.pos ?? 0; return s.still > 0.4 && p > 500 && Math.abs(p - Math.round(p / 512) * 512) < 3 && !s.lost } },
+      { t: 'check', title: '挡住它，再松开', text: '点选电机，把转轴改成“用手挡住”，等它走一次，再改回来。看看指针还停不停在大刻度上。', auto: [['prop', 'sm', 'jam', true], ['wait', 2200], ['prop', 'sm', 'jam', false], ['wait', 2600]], check: x => { const s = x.st('sm'); return !x.prop('sm', 'jam') && Math.abs(s.lost ?? 0) >= 4 && s.still > 0.3 } },
+      { t: 'ask', title: '丢了步，它自己知道吗？', text: '打印机每次开机，都要先响几声，把喷头推到最边上。', options: ['知道，它会自己补回来', '不知道，所以开机要先退到尽头，碰到开关再从零数起', '不知道，但是误差会自己消失'], a: 1, why: '步进电机只管数步子，没有眼睛。退到尽头、碰到限位开关、从零数起，这叫回零。' },
+    ],
+    real: ['套件里的插头只能朝一个方向插，电机直接插在驱动板上就行，不用管五根线的颜色。', '齿轮的真实减速比略小于 64，走一整圈其实是 2038 步左右。转很多圈又要很准，就每转一圈回一次零。', '它停着也在吃电，会发烫。不需要它使劲时，把四个引脚都写成 LOW。', 'ESP32 上驱动板的 ＋ 接 VIN（5V），信号线可以直接接 GPIO，避开 12、15 这类启动引脚。'],
   },
   {
     id: 'station', title: '桌面气象站', blurb: '一个传感器加一块屏幕，做出第一个像样的作品。', nodes: ['dht', 'i2c', 'oled'], board: 'uno', min: 12, code: WEATHER, libs: ['DHT sensor library', 'Adafruit SSD1306', 'Adafruit GFX Library'],

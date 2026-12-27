@@ -214,7 +214,7 @@ export class Sim {
     this.alert('brownout', 'warn', '供电不足，板子重启了', `电压被大电流设备拉低到了 ${(uno ? this.mcu!.st.v5 : this.mcu!.st.v3).toFixed(1)}V。马达、舵机、灯带应该用独立电源供电，并且与板子共地。`, this.mcu!.inst.id)
     this.vm = null; this.bootAt = this.time + 0.4; this.resetPins(); this.net.reset()
   }
-  private resetPins() { for (const p of this.pins.values()) { p.mode = 0; p.out = 0; p.pwm = false; p.servo = 0; p.f = 0; p.hz = 0; p.freq = 0; p.bits = 8 } this.isrs.clear(); this.dirty = true; this.serialBaud = 0; this.i2c = { sda: 21, scl: 22, on: false } }
+  private resetPins() { for (const p of this.pins.values()) { p.mode = 0; p.out = 0; p.pwm = false; p.servo = 0; p.f = 0; p.hz = 0; p.freq = 0; p.bits = 8 } this.trains = []; this.isrs.clear(); this.dirty = true; this.serialBaud = 0; this.i2c = { sda: 21, scl: 22, on: false } }
 
   private boot() {
     if (!this.mod) return
@@ -346,6 +346,18 @@ export class Sim {
     this.dirty = true
   }
   servo(n: number, us: number) { const p = this.pin(n); if (!p) return; p.mode = 1; p.servo = us; p.pwm = us > 0; p.hz = 50; p.duty = us / 20000 }
+  /** Stepper 库：一口气走很多步。每一步该在什么时候换线圈先排好，时间到了再换 */
+  private trains: { pins: number[]; n: number; dir: number; left: number; next: number; gap: number }[] = []
+  stepTrain(pins: number[], n: number, dir: number, left: number, next: number, gap: number) { this.trains.push({ pins, n, dir, left, next, gap }) }
+  private runTrains(until: number) {
+    if (!this.trains.length) return
+    for (const t of this.trains) while (t.left > 0 && t.next < until) {
+      t.n += t.dir; t.left--; t.next += t.gap
+      const k = ((t.n % 4) + 4) % 4, on = t.pins.length === 2 ? [[0, 1], [1, 1], [1, 0], [0, 0]][k] : [[1, 0, 1, 0], [0, 1, 1, 0], [0, 1, 0, 1], [1, 0, 0, 1]][k]
+      t.pins.forEach((p, i) => this.digitalWrite(p, on[i]))
+    }
+    this.trains = this.trains.filter(t => t.left > 0)
+  }
   /** 两个网络相连，或者只隔着一个电阻（分压、串联保护电阻） */
   linked(term: string, net: string): boolean {
     const t = this.nets.net(term)
@@ -450,7 +462,7 @@ export class Sim {
           const l = this.pins.get(n)!.node < -1 ? (this.pins.get(n)!.mode === 2 ? 1 : 0) : this.level(this.pins.get(n)!)
           if (l !== r.last) { r.last = l; if (r.mode === 1 || (r.mode === 2 && l) || (r.mode === 3 && !l)) this.vm.interrupt(r.fn, t0) }
         }
-        this.vm.run(t1)
+        this.vm.run(t1); this.runTrains(t1)
         for (const [k, h] of this.vm?.hints ?? []) if (!this.alerts.has('h' + k)) this.alert('h' + k, k === 'halt' ? 'danger' : 'warn', h.title, h.text, undefined, h.line)
       }
     }

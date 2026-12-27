@@ -10,7 +10,7 @@ import type { Lab } from '../content/types'
 import { Icon } from '../ui/icons'
 
 const spec = (p: Inst) => p.type === 'resistor' ? fmtOhm(p.props.ohms) : p.type === 'capacitor' ? fmtFarad(p.props.farads) : p.type === 'led' ? LED_COLORS[p.props.color]?.name + '色 5mm' : p.type === 'pot' ? '10 kΩ' : p.type === 'battery' ? ({ aa2: '2 节 5 号', aa4: '4 节 5 号', lipo: '锂电池 3.7V', '9v': '9V 方电池' } as any)[p.props.kind] : ''
-const NAME: Record<string, string> = { uno: 'Arduino UNO R3 或兼容板', esp32: 'ESP32 DevKit 开发板（WROOM-32）', nmos: '逻辑电平 MOS 管 IRLZ44N', diode: '二极管 1N4007', motor: '直流小马达或水泵' }
+const NAME: Record<string, string> = { uno: 'Arduino UNO R3 或兼容板', esp32: 'ESP32 DevKit 开发板（WROOM-32）', nmos: '逻辑电平 MOS 管 IRLZ44N', diode: '二极管 1N4007', motor: '直流小马达或水泵', stepper: '步进电机 28BYJ-48，连同 ULN2003 驱动板（通常成套卖）' }
 function buildSheet(c: Circuit) {
   const bom = new Map<string, number>()
   for (const p of c.parts) { const k = [NAME[p.type] ?? PARTS[p.type].name, spec(p)].filter(Boolean).join('，'); bom.set(k, (bom.get(k) ?? 0) + 1) }
