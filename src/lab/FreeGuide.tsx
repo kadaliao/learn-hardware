@@ -29,7 +29,7 @@ export function FreeGuide() {
       <ul className="tpl">{LABS.filter(l => l.id !== 'first-light' && l.id !== 'ohm-lab').map(l => <li key={l.id}><button onClick={() => load(l.id)}>{l.title}<span>{l.board === 'uno' ? 'UNO' : 'ESP32'}</span></button></li>)}</ul>
       <button className="btn small" onClick={() => { L.stop(); L.edit(c => { c.parts = c.parts.filter(p => PARTS[p.type].kind === 'mcu'); c.wires = [] }); saveBench(L.circuit, L.code) }}>清空台面</button>
       <h2 className="sub">操作</h2>
-      <dl className="keys"><dt>接线</dt><dd>从孔拖到孔，或先点起点再点终点</dd><dt>移动视野</dt><dd>拖动空白处，双指或 Ctrl＋滚轮缩放</dd><dt>删除</dt><dd>选中后按 Delete</dd><dt>翻转元件</dt><dd>选中后按 F</dd><dt>撤销</dt><dd>Ctrl 或 ⌘ ＋ Z</dd></dl>
+      <dl className="keys"><dt>接线</dt><dd>从露出来的孔拖到另一个孔，或先点起点再点终点</dd><dt>挪元件</dt><dd>按住元件拖，或选中后按方向键。拖白色小圆点只动一只脚</dd><dt>改线</dt><dd>拖线头可以改插别的孔</dd><dt>移动视野</dt><dd>拖动空白处，双指或 Ctrl＋滚轮缩放</dd><dt>删除</dt><dd>选中后按 Delete</dd><dt>翻转元件</dt><dd>选中后按 F</dd><dt>撤销</dt><dd>Ctrl 或 ⌘ ＋ Z</dd></dl>
     </div>
   )
 }
