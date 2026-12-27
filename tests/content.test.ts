@@ -32,7 +32,7 @@ describe('图谱', () => {
       expect(REGIONS.some(r => r.id === n.region), n.id).toBe(true)
       for (const l of n.labs) expect(LAB_BY_ID.has(l), n.id + ' → ' + l).toBe(true)
       for (const c of n.cases ?? []) expect(CASE_BY_ID.has(c), n.id + ' → ' + c).toBe(true)
-      if (n.video) expect(VIDEO_META[n.video], n.id + ' → ' + n.video).toBeTruthy()
+      expect(VIDEO_META[n.video!]?.nodes, n.id + ' → ' + n.video).toContain(n.id)
     }
     expect([...PATH].sort()).toEqual(NODES.map(n => n.id).sort())
   })
@@ -66,8 +66,13 @@ describe('影片', () => {
         expect(can, b.say).toBe(true)
         expect(b.stop.until({ ...f.v }), '一开始就过关：' + b.say).toBe(false)
       }
+      if (b.stop?.kind === 'tap') {
+        expect(b.stop.until({ ...f.v }), '一开始就过关：' + b.say).toBe(false)
+        expect(b.stop.until({ ...f.v, ...f.solved }), '点“跳过”也过不去：' + b.say).toBe(true)
+      }
     }
     for (const n of v.nodes) expect(NODE.has(n), n).toBe(true)
-    expect(LAB_BY_ID.has(v.next.replace('lab-', ''))).toBe(true)
+    const [, kind, to] = v.next.match(/^(lab|node|case|clinic)-?(.*)$/)!
+    expect(kind === 'lab' ? LAB_BY_ID.has(to) : kind === 'node' ? NODE.has(to) : kind === 'case' ? CASE_BY_ID.has(to) : v.next === 'clinic', v.next).toBe(true)
   })
 })

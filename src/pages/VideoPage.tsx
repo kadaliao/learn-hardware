@@ -4,7 +4,8 @@ import { progress } from '../brain/progress'
 import { Icon } from '../ui/icons'
 import { FILMS } from '../video/films'
 import { VIDEO_META, VIDEOS } from '../video/meta'
-import { captions, Clock, drawPoster, render, timeline } from '../video/player'
+import { captions, Clock, drawPoster, render, shown, timeline } from '../video/player'
+import { tone } from '../video/tone'
 import type { Film, V } from '../video/types'
 
 const mm = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
@@ -37,7 +38,7 @@ function Player({ f }: { f: Film }) {
       k.tick(); let t = k.now; const i = u.wait ? u.i : beatAt(t), st = f.beats[u.i].stop
       if (k.playing && st && !r.passed.has(u.i) && t >= (at[u.i + 1] ?? end) - 0.06) { k.pause(); k.seek((at[u.i + 1] ?? end) - 0.05); t = k.now; put({ wait: true, playing: false }) } else if (i !== u.i) { put({ i }); if (!uiR.current.wait) setWrong([]) }
       const live = k.playing || uiR.current.wait; if (live) r.T += dt
-      if (st && !r.passed.has(u.i) && live) { if (st.kind === 'play') { r.okFor = st.until(r.v) && !r.drag ? r.okFor + dt : 0; if (r.okFor > 0.8) pass(u.i, false) } else if (st.kind === 'tap') { if (st.until(r.v)) pass(u.i, true) } else if (st.kind === 'hold') { if (r.v[st.key]) r.held = true; else if (r.held) pass(u.i, true) } }
+      if (st && !r.passed.has(u.i) && live) { if (st.kind === 'play') { r.okFor = st.until(r.v) && !r.drag ? r.okFor + dt : 0; if (r.okFor > 0.8) pass(u.i, false) } else if (st.kind === 'tap') { if (st.until(r.v)) pass(u.i, true) } else if (st.kind === 'hold') { if (r.v[st.key]) r.held = true; else if (r.held && (!st.until || st.until(r.v))) pass(u.i, true) } }
       // 第一秒仍是封面，再切进正片
       if (t < at[0] - 0.02) drawPoster(c, f, f.poster.t + r.T, r.m, live ? dt : 0); else { if (r.m.cover !== 1) r.m = { cover: 1 }; render(c.getContext('2d')!, f, t, r.T, live ? dt : 0, r.v, r.m, w, h) }
       let cap = ''; for (const q of caps) if (t >= q.t) cap = q.s; put({ cap: t < at[0] ? '' : cap, load: k.loading, playing: k.playing })
@@ -60,15 +61,15 @@ function Player({ f }: { f: Film }) {
           {!ui.started && <button className="cover" onClick={play}><span className="ttl"><b>{M.title}</b><span>{M.line}</span></span><span className="go"><Icon n="play" s={34} /></span><span className="sr">播放</span></button>}
           {ui.started && !ui.end && cc && ui.cap && <p className="cap">{ui.cap}</p>}
           {st?.kind === 'tap' && st.targets.map((q, k) => <button key={k} className="tap" aria-label={q.name} style={{ left: q.x / 12.8 + '%', top: q.y / 7.2 + '%', width: q.r / 6.4 + '%' }} onClick={() => { if (r.passed.has(ui.i)) return; if (!uiR.current.playing && !uiR.current.wait) play(); if (q.ok && !q.ok(r.v)) { setWrong([k]); return } setWrong([]); q.set?.(r.v); bump(n => n + 1) }} />)}
-          {ui.end && <div className="vfin"><p>{f.beats[f.beats.length - 1].say.split('。').slice(-2)[0]}。</p><div className="row"><a className="btn hot" href={'#' + M.next}>{M.nextName}</a>{nx && <a className="btn" href={'#video-' + nx.id}>下一部：{nx.title}</a>}<button className="btn" onClick={() => { seek(0); clk.current!.play(); put({ playing: true }) }}>再看一遍</button></div></div>}
+          {ui.end && <div className="vfin"><p>{shown(f.beats[f.beats.length - 1].say).split('。').slice(-2)[0]}。</p><div className="row"><a className="btn hot" href={'#' + M.next}>{M.nextName}</a>{nx && <a className="btn" href={'#video-' + nx.id}>下一部：{nx.title}</a>}<button className="btn" onClick={() => { seek(0); clk.current!.play(); put({ playing: true }) }}>再看一遍</button></div></div>}
         </div>
         </div>
         <div className="deck" aria-live="polite">
           {good ? <p className="yes"><Icon n="check" />对了</p>
             : st?.kind === 'choice' ? <div className="opts">{st.o.map((o, k) => <button key={k} disabled={wrong.includes(k)} onClick={() => { if (k === st.a) pass(ui.i, true); else setWrong([...wrong, k]) }}>{o}</button>)}{wrong.length > 0 && <p>{st.no ?? '再想想。'}</p>}</div>
             : st?.kind === 'play' ? <div className="vknob"><label><span>{st.ctl.label}</span><input type="range" min={st.ctl.min} max={st.ctl.max} step={st.ctl.step} defaultValue={r.v[st.ctl.key]} key={ui.i} onPointerDown={() => { r.drag = true }} onPointerUp={() => { r.drag = false }} onPointerCancel={() => { r.drag = false }} onChange={e => { r.v[st.ctl.key] = +e.target.value; bump(n => n + 1) }} /><b className="num">{st.ctl.show(r.v[st.ctl.key])}</b></label><p>{st.hint}</p><Skip f={() => { Object.assign(r.v, f.solved); pass(ui.i, true) }} /></div>
-            : st?.kind === 'tap' ? <div className="vknob"><p>{wrong.length ? '还没到时间，再等等。' : st.hint}{st.targets[0].ok ? `（${r.v.h ?? 0}/3）` : ''}</p><Skip f={() => { Object.assign(r.v, f.solved); bump(n => n + 1) }} /></div>
-            : st?.kind === 'hold' ? <div className="vknob"><button className="press" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); r.v[st.key] = 1 }} onPointerUp={() => { r.v[st.key] = 0 }} onPointerCancel={() => { r.v[st.key] = 0 }} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); r.v[st.key] = 1 } }} onKeyUp={() => { r.v[st.key] = 0 }}>{st.label}</button><p>{st.hint}</p></div>
+            : st?.kind === 'tap' ? <div className="vknob"><p>{wrong.length ? st.no ?? '不是这个，再看看。' : st.hint}{st.need ? `（${r.v.h ?? 0}/${st.need}）` : ''}</p><Skip f={() => { Object.assign(r.v, f.solved); bump(n => n + 1) }} /></div>
+            : st?.kind === 'hold' ? <div className="vknob"><button className="press" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); r.v[st.key] = 1 }} onPointerUp={() => { r.v[st.key] = 0 }} onPointerCancel={() => { r.v[st.key] = 0 }} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); r.v[st.key] = 1 } }} onKeyUp={() => { r.v[st.key] = 0 }}>{st.label}</button><p>{st.hint}</p>{st.until && <Skip f={() => { Object.assign(r.v, f.solved); pass(ui.i, true) }} />}</div>
             : <p className="idle">{ui.load ? '声音正在加载，马上就好。' : ui.started ? '看到圆点的地方，片子会停下来等你动手。' : '有声音，也有字幕。中间会停下来，请你动手。'}</p>}
         </div>
         <div className="ctrl">
@@ -79,7 +80,7 @@ function Player({ f }: { f: Film }) {
           </div>
           <button className="ib" onClick={() => { const n = { 1: 1.25, 1.25: 1.5, 1.5: 0.75, 0.75: 1 }[rate] ?? 1; setRate(n); clk.current!.setRate(n) }} aria-label="播放速度"><span className="num">{rate}×</span></button>
           <button className="ib" aria-pressed={cc} onClick={() => setCc(!cc)}>字幕</button>
-          <button className="ib" aria-label={mute ? '打开声音' : '静音'} onClick={() => { setMute(!mute); clk.current!.setMuted(!mute) }}><Icon n={mute ? 'mute' : 'sound'} /></button>
+          <button className="ib" aria-label={mute ? '打开声音' : '静音'} onClick={() => { setMute(!mute); tone.muted = !mute; clk.current!.setMuted(!mute) }}><Icon n={mute ? 'mute' : 'sound'} /></button>
           {document.fullscreenEnabled && <button className="ib" onClick={() => { document.fullscreenElement ? document.exitFullscreen() : stage.current!.requestFullscreen().catch(() => {}) }}>全屏</button>}
         </div>
       </div>

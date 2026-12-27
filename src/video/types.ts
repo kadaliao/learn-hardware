@@ -2,8 +2,8 @@ export type Ctl = { key: string; label: string; min: number; max: number; step: 
 export type Stop =
   | { kind: 'choice'; o: string[]; a: number; no?: string }
   | { kind: 'play'; ctl: Ctl; until: (v: V) => boolean; hint: string }
-  | { kind: 'tap'; targets: { x: number; y: number; r: number; name: string; set?: (v: V) => void; ok?: (v: V) => boolean }[]; until: (v: V) => boolean; hint: string }
-  | { kind: 'hold'; key: string; label: string; hint: string }
+  | { kind: 'tap'; targets: { x: number; y: number; r: number; name: string; set?: (v: V) => void; ok?: (v: V) => boolean }[]; until: (v: V) => boolean; hint: string; no?: string; need?: number }
+  | { kind: 'hold'; key: string; label: string; hint: string; until?: (v: V) => boolean }
 export type Beat = { say: string; stop?: Stop }
 /** v：观众能改的变量；m：画面自己的记忆 */
 export type V = Record<string, number>

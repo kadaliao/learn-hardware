@@ -31,3 +31,31 @@ export function button(x: X, X0: number, Y: number, down: boolean, k = 1) { at(x
 export const code = (x: X, s: string, X0: number, Y: number, size = 40, bg: string = K.silk, f: string = K.ink) => { x.font = `500 ${size}px "Red Hat Mono Variable",Menlo,monospace`; const w = x.measureText(s).width; box(x, X0 - w / 2 - 26, Y - size * 0.95, w + 52, size * 1.62, 8, bg); T(x, s, X0, Y + size * 0.22, size, f, 'center', 'c'); return w }
 export const arrow = (x: X, x0: number, y0: number, x1: number, y1: number, c: string = K.silk, w = 7) => { const a = Math.atan2(y1 - y0, x1 - x0); path(x, [x0, y0, x1, y1], c, w); path(x, [x1 - 22 * Math.cos(a - 0.5), y1 - 22 * Math.sin(a - 0.5), x1, y1, x1 - 22 * Math.cos(a + 0.5), y1 - 22 * Math.sin(a + 0.5)], c, w) }
 export const rnd = (i: number) => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s) }
+/** 芯片的表情：on 醒着，off 睡着，dizzy 晕了，wow 吓一跳 */
+export function face(x: X, X0: number, Y: number, mood: 'on' | 'off' | 'dizzy' | 'wow', k = 1, lx = 0, ly = 0) {
+  at(x, X0, Y, k, () => {
+    for (const e of [-46, 46]) {
+      if (mood === 'off') { x.beginPath(); x.arc(e, 0, 20, 0.3, Math.PI - 0.3); x.strokeStyle = K.silk; x.lineWidth = 7; x.stroke() }
+      else if (mood === 'dizzy') { path(x, [e - 15, -15, e + 15, 15], K.silk, 8); path(x, [e + 15, -15, e - 15, 15], K.silk, 8) }
+      else { disc(x, e, 0, mood === 'wow' ? 30 : 25, '#fff'); disc(x, e + lx, ly, mood === 'wow' ? 8 : 12, K.ink) }
+    }
+    if (mood === 'wow') disc(x, 0, 48, 11, K.silk); else path(x, mood === 'dizzy' ? [-20, 52, -8, 44, 6, 52, 20, 44] : [-18, 44, 0, 54, 18, 44], K.silk, 6)
+  })
+}
+/** 说话的气泡。tail：尾巴朝左 -1，朝右 1，朝下 0 */
+export function bubble(x: X, X0: number, Y: number, s: string, tail: -1 | 0 | 1 = 0, size = 36, c: string = K.silk, f: string = K.ink) {
+  x.font = `600 ${size}px "PingFang SC","Noto Sans SC",sans-serif`; const w = x.measureText(s).width + size * 1.3, h = size * 1.85
+  x.beginPath(); if (tail) { x.moveTo(X0 + (tail * w) / 2 - tail * 8, Y - 14); x.lineTo(X0 + (tail * w) / 2 + tail * 26, Y + 6); x.lineTo(X0 + (tail * w) / 2 - tail * 8, Y + 14) } else { x.moveTo(X0 - 15, Y + h / 2 - 4); x.lineTo(X0, Y + h / 2 + 24); x.lineTo(X0 + 15, Y + h / 2 - 4) } x.fillStyle = c; x.fill()
+  box(x, X0 - w / 2, Y - h / 2, w, h, 16, c); T(x, s, X0, Y + size * 0.36, size, f, 'center', 'b', 600); return w
+}
+export const mark = (x: X, X0: number, Y: number, ok: boolean, k = 1) => at(x, X0, Y, k, () => { disc(x, 0, 0, 34, ok ? K.green : K.red); if (ok) path(x, [-15, 1, -4, 13, 16, -12], K.ink, 9); else { path(x, [-12, -12, 12, 12], K.silk, 9); path(x, [12, -12, -12, 12], K.silk, 9) } })
+/** 把一串数画成曲线 */
+export const plot = (x: X, q: number[], X0: number, Y: number, W: number, H: number, lo: number, hi: number, c: string = K.volt, w = 6, n = q.length) => { if (q.length < 2) return; x.beginPath(); q.forEach((v, i) => x.lineTo(X0 + (W * i) / (n - 1), Y + H - H * cl((v - lo) / (hi - lo)))); x.strokeStyle = c; x.lineWidth = w; x.lineJoin = 'round'; x.stroke() }
+/** 固定节奏往数组里记一个数，超出长度就丢掉最早的 */
+export const rec = (m: Record<string, any>, k: string, v: number, dt: number, n = 220, hz = 60) => { const q: number[] = (m[k] ??= []); m[k + '_'] = Math.min(0.5, (m[k + '_'] ?? 0) + dt); while (m[k + '_'] > 1 / hz) { m[k + '_'] -= 1 / hz; q.push(v); if (q.length > n) q.shift() } return q }
+export const laptop = (x: X, X0: number, Y: number, k: number, f: () => void) => at(x, X0, Y, k, () => { box(x, -210, -160, 420, 280, 16, K.ink); box(x, -192, -142, 384, 244, 6, K.silk); x.save(); x.beginPath(); x.rect(-192, -142, 384, 244); x.clip(); f(); x.restore(); box(x, -250, 120, 500, 26, 12, K.grey) })
+export const cell = (x: X, X0: number, Y: number, k: number, f: () => void) => at(x, X0, Y, k, () => { box(x, -92, -176, 184, 352, 28, K.ink); box(x, -78, -154, 156, 308, 12, K.silk); f() })
+export const house = (x: X, X0: number, Y: number, k: number, c: string = K.silk) => at(x, X0, Y, k, () => { path(x, [-150, -10, 0, -130, 150, -10], c, 12); path(x, [-118, -30, -118, 120, 118, 120, 118, -30], c, 12) })
+/** 无线电波：从一点往外扩的圆弧 */
+export const waves = (x: X, X0: number, Y: number, T0: number, r: number, a0: number, a1: number, c: string = K.silk, n = 3, w = 6) => { for (let k = 0; k < n; k++) { const q = (((T0 + k / n) % 1) + 1) % 1; x.save(); x.globalAlpha *= Math.sin(q * Math.PI); x.beginPath(); x.arc(X0, Y, 24 + q * r, a0, a1); x.strokeStyle = c; x.lineWidth = w; x.lineCap = 'round'; x.stroke(); x.restore() } }
+export const hue = (h: number, l = 60) => `hsl(${(((h % 1) + 1) % 1) * 360} 92% ${l}%)`
