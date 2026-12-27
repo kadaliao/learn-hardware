@@ -34,7 +34,7 @@ export const serial: Film = {
 }
 
 const BITS = [0, 0, 0, 0, 1, 0, 0, 1], PW = BITS.map(b => (b ? 92 : 38)), PXS = PW.reduce<number[]>((a, w, i) => [...a, i ? a[i - 1] + PW[i - 1] + 62 : 172], [])
-const grill = (x: X, X0: number, Y: number, k: number) => at(x, X0, Y, k, () => { box(x, -80, -120, 160, 220, 14, K.silk, K.ink, 6); for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) box(x, -58 + c * 31, -96 + r * 34, 22, 22, 4, '#b9b3ad'); for (const p of [-45, -15, 15, 45]) path(x, [p, 104, p, 158], K.grey, 8) })
+export const grill = (x: X, X0: number, Y: number, k: number) => at(x, X0, Y, k, () => { box(x, -80, -120, 160, 220, 14, K.silk, K.ink, 6); for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) box(x, -58 + c * 31, -96 + r * 34, 22, 22, 4, '#b9b3ad'); for (const p of [-45, -15, 15, 45]) path(x, [p, 104, p, 158], K.grey, 8) })
 export const dht: Film = {
   id: 'dht', bg: '#8c4a12', v: { a: 0, b: 0 }, solved: { a: 1, b: 1 }, poster: { i: 1, t: 2.6 },
   beats: [

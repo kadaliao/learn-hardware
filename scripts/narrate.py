@@ -1,6 +1,6 @@
 """把 src/video 里的旁白生成语音，每部影片合成一个 MP3，并写出每一段的起止时间。
 用法：python3 scripts/narrate.py            生成全部（只重做改过的句子）
-      python3 scripts/narrate.py --only pwm  只做一部
+      python3 scripts/narrate.py --only pwm  只做一部，多部用逗号隔开
 需要：bun、ffmpeg、TTS_SCRIPT 指向 tts.py（默认用 magpie 里的 tts skill）"""
 import hashlib, json, os, subprocess, sys, wave
 from concurrent.futures import ThreadPoolExecutor
@@ -15,7 +15,7 @@ LEAD, GAP, TAIL = 1.0, 0.65, 1.2  # 封面停 1 秒；段间留白；片尾
 
 js = "import {FILMS} from './src/video/films'; console.log(JSON.stringify(Object.values(FILMS).map(f=>({id:f.id,beats:f.beats.map(b=>b.say)}))))"
 films = json.loads(subprocess.run(['bun', '-e', js], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
-if '--only' in sys.argv: films = [f for f in films if f['id'] == sys.argv[sys.argv.index('--only') + 1]]
+if '--only' in sys.argv: films = [f for f in films if f['id'] in sys.argv[sys.argv.index('--only') + 1].split(',')]
 
 def path(t): return CACHE / (hashlib.sha1(f'{VOICE}|{STYLE}|{t}'.encode()).hexdigest()[:16] + '.wav')
 def say(t):

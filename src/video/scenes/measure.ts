@@ -3,7 +3,7 @@ import type { Film } from '../types'
 import { servoBox } from './move'
 
 type X = CanvasRenderingContext2D
-const dmm = (x: X, X0: number, Y: number, k: number, read: string, unit: string) => at(x, X0, Y, k, () => { box(x, -130, -100, 260, 200, 24, K.volt, K.ink, 8); box(x, -106, -78, 212, 86, 10, '#c3d0ad'); T(x, read, 36, -15, 58, K.ink, 'right', 'c'); T(x, unit, 96, -15, 34, K.ink, 'right', 'b', 700); disc(x, 0, 54, 32, K.ink); path(x, [0, 54, 17, 35], K.silk, 7); disc(x, -84, 66, 9, K.ink); disc(x, 84, 66, 9, K.red) })
+export const dmm = (x: X, X0: number, Y: number, k: number, read: string, unit: string) => at(x, X0, Y, k, () => { box(x, -130, -100, 260, 200, 24, K.volt, K.ink, 8); box(x, -106, -78, 212, 86, 10, '#c3d0ad'); T(x, read, 36, -15, 58, K.ink, 'right', 'c'); T(x, unit, 96, -15, 34, K.ink, 'right', 'b', 700); disc(x, 0, 54, 32, K.ink); path(x, [0, 54, 17, 35], K.silk, 7); disc(x, -84, 66, 9, K.ink); disc(x, 84, 66, 9, K.red) })
 /** 表笔：尖端点在 (X0, Y)，ang 是往哪边斜，线从万用表牵过来 */
 const probe = (x: X, X0: number, Y: number, c: string, ang: number, fx: number, fy: number) => { const a = X0 + 112 * Math.sin(ang), b = Y - 112 * Math.cos(ang); x.beginPath(); x.moveTo(fx, fy); x.bezierCurveTo(fx, fy - 60, a + (fx - a) * 0.2, b - 60, a, b); x.strokeStyle = c; x.lineWidth = 8; x.lineCap = 'round'; x.stroke(); at(x, X0, Y, 1, () => { path(x, [0, 0, 0, -34], K.grey, 7); box(x, -11, -112, 22, 82, 9, c, K.silk, 2.5) }, ang) }
 const RING: number[] = [150, 230, 150, 190, 1090, 190, 1090, 250], BACK = [1090, 410, 1090, 500, 150, 500, 150, 440], PX = [300, 480, 660, 880]

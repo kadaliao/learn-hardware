@@ -3,7 +3,7 @@ import { tone } from '../tone'
 import type { Film } from '../types'
 
 type X = CanvasRenderingContext2D
-const sonar = (x: X, X0: number, Y: number, k: number, say = 0, hear = 0) => at(x, X0, Y, k, () => { box(x, -70, -150, 140, 300, 14, '#2b6cb0', K.ink, 6); for (const [y, n, g] of [[-74, '喊', say], [74, '听', hear]] as const) { if (g > 0) glow(x, 0, y, 130, K.volt, g); disc(x, 0, y, 56, K.grey, K.ink, 6); disc(x, 0, y, 38, '#4a4e60'); T(x, n, 0, y + 13, 36, K.silk, 'center', 'b', 600) } })
+export const sonar = (x: X, X0: number, Y: number, k: number, say = 0, hear = 0) => at(x, X0, Y, k, () => { box(x, -70, -150, 140, 300, 14, '#2b6cb0', K.ink, 6); for (const [y, n, g] of [[-74, '喊', say], [74, '听', hear]] as const) { if (g > 0) glow(x, 0, y, 130, K.volt, g); disc(x, 0, y, 56, K.grey, K.ink, 6); disc(x, 0, y, 38, '#4a4e60'); T(x, n, 0, y + 13, 36, K.silk, 'center', 'b', 600) } })
 const wall = (x: X, X0: number, soft = false) => { box(x, X0, 120, 44, 420, 6, soft ? K.pink : K.silk, K.ink, 5); if (!soft) for (let k = 0; k < 6; k++) path(x, [X0 + 4, 180 + k * 62, X0 + 40, 180 + k * 62], '#c9bdb4', 4); else for (let k = 0; k < 14; k++) path(x, [X0, 136 + k * 30, X0 - 22, 128 + k * 30], K.pink, 9) }
 export const ultrasonic: Film = {
   id: 'ultrasonic', bg: '#0b4f4a', v: { cm: 40 }, solved: { cm: 100 }, poster: { i: 2, t: 3 },

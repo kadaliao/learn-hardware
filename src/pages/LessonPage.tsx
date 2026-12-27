@@ -8,7 +8,7 @@ import { LESSONS, type Block } from '../content/lessons'
 import { Icon } from '../ui/icons'
 import { QuizItem } from '../ui/Quiz'
 import { Rich } from '../ui/Rich'
-import { VIDEO_META } from '../video/meta'
+import { VIDEO_META, VIDEOS } from '../video/meta'
 import { WIDGETS } from '../widgets'
 
 function BlockView({ b }: { b: Block }) {
@@ -57,6 +57,7 @@ export default function LessonPage({ id }: { id: string }) {
       <aside><Companion id={id} right={right} /><h1>{n.name}</h1><p className="hook">{n.hook}</p>
         <ul className="acts">
           {n.video && <li><a href={'#video-' + n.video}><b>看</b><span>{VIDEO_META[n.video].title}</span></a></li>}
+          {VIDEOS.filter(v => v.shelf && v.nodes[0] === id).map(v => <li key={v.id}><a href={'#video-' + v.id}><b>看</b><span>{v.title}</span></a></li>)}
           {n.labs.map(l => <li key={l}><a href={'#lab-' + l}><b>做</b><span>{LAB_BY_ID.get(l)!.title}</span>{P.isDone('lab-' + l) && <Icon n="check" s={16} />}</a></li>)}
           {n.cases?.map(c => <li key={c}><a href={'#case-' + c}><b>修</b><span>{CASE_BY_ID.get(c)!.title}</span>{P.isDone('case-' + c) && <Icon n="check" s={16} />}</a></li>)}
         </ul>

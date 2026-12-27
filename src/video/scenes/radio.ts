@@ -2,7 +2,7 @@ import { arrow, at, box, bubble, cell, chip, cl, disc, ease, face, fade, glow, h
 import type { Film } from '../types'
 
 type X = CanvasRenderingContext2D
-const board = (x: X, X0: number, Y: number, k: number, mood: 'on' | 'off' | 'dizzy' | 'wow' = 'on', c = '#14152e') => at(x, X0, Y, k, () => { box(x, -100, -160, 200, 320, 16, c, K.silk, 5); box(x, -64, -140, 128, 24, 4, K.volt); path(x, [-52, -128, -52, -134, -30, -134, -30, -124, -8, -124, -8, -134, 14, -134, 14, -124, 36, -124, 36, -134, 52, -134], K.ink, 4); box(x, -70, -108, 140, 150, 8, '#c5c9d6'); face(x, 0, -44, mood, 0.72); box(x, -26, 124, 52, 40, 6, K.grey); for (const e of [-1, 1]) for (let i = 0; i < 8; i++) disc(x, e * 86, -100 + i * 30, 6, K.volt) })
+export const board = (x: X, X0: number, Y: number, k: number, mood: 'on' | 'off' | 'dizzy' | 'wow' = 'on', c = '#14152e') => at(x, X0, Y, k, () => { box(x, -100, -160, 200, 320, 16, c, K.silk, 5); box(x, -64, -140, 128, 24, 4, K.volt); path(x, [-52, -128, -52, -134, -30, -134, -30, -124, -8, -124, -8, -134, 14, -134, 14, -124, 36, -124, 36, -134, 52, -134], K.ink, 4); box(x, -70, -108, 140, 150, 8, '#c5c9d6'); face(x, 0, -44, mood, 0.72); box(x, -26, 124, 52, 40, 6, K.grey); for (const e of [-1, 1]) for (let i = 0; i < 8; i++) disc(x, e * 86, -100 + i * 30, 6, K.volt) })
 const router = (x: X, X0: number, Y: number, k: number, T0: number) => at(x, X0, Y, k, () => { path(x, [-60, -30, -84, -130], K.silk, 10); path(x, [60, -30, 84, -130], K.silk, 10); box(x, -110, -34, 220, 76, 18, K.silk); for (let i = 0; i < 4; i++) disc(x, -62 + i * 40, 6, 8, Math.sin(T0 * 6 + i * 2) > 0 ? K.green : K.ink); waves(x, 0, -100, T0 * 0.6, 90, -Math.PI * 0.8, -Math.PI * 0.2, K.volt, 3, 7) })
 
 const PIN: [string, number, string][] = [['27', 1, ''], ['34', 0, '只能输入'], ['12', 0, '影响启动'], ['33', 1, ''], ['6', 0, '连着闪存'], ['25', 1, '']]
@@ -65,7 +65,7 @@ export const level: Film = {
 }
 
 const PLACE: [string, number][] = [['ESP32', 200], ['路由器', 640], ['互联网', 1080]]
-const cloud = (x: X, X0: number, Y: number, k: number) => at(x, X0, Y, k, () => { for (const [a, b, r] of [[-70, 20, 54], [-20, -24, 70], [54, -4, 60], [90, 30, 44]]) disc(x, a, b, r, K.silk); box(x, -120, 20, 250, 54, 27, K.silk); T(x, 'www', 0, 30, 50, K.ink, 'center', 'b', 700) })
+export const cloud = (x: X, X0: number, Y: number, k: number) => at(x, X0, Y, k, () => { for (const [a, b, r] of [[-70, 20, 54], [-20, -24, 70], [54, -4, 60], [90, 30, 44]]) disc(x, a, b, r, K.silk); box(x, -120, 20, 250, 54, 27, K.silk); T(x, 'www', 0, 30, 50, K.ink, 'center', 'b', 700) })
 export const wifi: Film = {
   id: 'wifi', bg: '#124f9c', v: { m: 5 }, solved: { m: 26 }, poster: { i: 2, t: 3 },
   beats: [

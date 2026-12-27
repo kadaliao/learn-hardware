@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { progress } from '../brain/progress'
+import { progress, useProgress } from '../brain/progress'
 import { CASE_BY_ID } from '../content/clinic'
 import { LAB_BY_ID } from '../content/labs'
 import { autowire } from '../engine/autowire'
 import type { Sim } from '../engine/sim'
 import type { Circuit } from '../engine/types'
 import { Icon } from '../ui/icons'
+import { follow, stepsReady } from '../video/follow'
+import { VIDEOS } from '../video/meta'
 import { Bench } from './Bench'
 import { CodeEditor } from './CodePane'
 import { CaseGuide, Guide } from './Guide'
@@ -56,7 +58,7 @@ export default function LabPage({ labId, caseId }: { labId?: string; caseId?: st
 
   return (
     <main className={'lab' + (hasCode ? '' : ' nocode')} data-pane={pane}>
-      <aside className="left">{lab ? <Guide lab={lab} onReal={() => setReal(true)} /> : kase ? <CaseGuide k={kase} /> : <FreeGuide />}
+      <aside className="left">{lab && <Along labId={lab.id} />}{lab ? <Guide lab={lab} onReal={() => setReal(true)} /> : kase ? <CaseGuide k={kase} /> : <FreeGuide />}
         <button className="btn toreal" onClick={() => setReal(true)}><Icon n="hammer" />搬到真实的桌面上</button>
         {(lab || kase) && <p className="foot"><a href={kase ? '#clinic' : '#labs'}>{kase ? '回到诊所' : '全部实验'}</a><button onClick={() => reset(false)}><Icon n="reset" s={16} />重新开始</button></p>}
       </aside>
@@ -100,6 +102,14 @@ export default function LabPage({ labId, caseId }: { labId?: string; caseId?: st
       {real && <RealSheet circuit={S.circuit} code={hasCode ? S.code : null} lab={lab} onClose={() => setReal(false)} />}
     </main>
   )
+}
+/** 有跟做片的实验：来自片子就给一条回去的路，不是就告诉你有这部片子 */
+function Along({ labId }: { labId: string }) {
+  const P = useProgress(), f = follow.get(), film = VIDEOS.find(v => v.lab === labId)
+  if (!film) return null
+  if (f?.lab !== labId) return <p className="along"><a href={'#video-' + film.id}><Icon n="play" s={16} />有一部片子，带你一章一章地做</a></p>
+  const ok = stepsReady(P.stepsDone(labId), f.to)
+  return <div className={'along on' + (ok ? ' ok' : '')} role="status"><p>{ok ? '这一章做好了。' : f.name + '，做完就回去接着看。'}</p><a className={'btn small' + (ok ? ' hot' : '')} href={'#video-' + f.film}><Icon n="play" s={16} />{ok ? '回去看下一章' : '先回片子'}</a></div>
 }
 const batt = (s: Sim | null) => (s ? s.partsOf('battery').reduce((a, b) => a + Math.abs(b.st.iAvg ?? b.st.i ?? 0), 0) * 1000 : 0)
 const fmtA = (mA: number) => (mA >= 100 ? mA.toFixed(0) : mA >= 1 ? mA.toFixed(1) : mA.toFixed(3)) + ' mA'

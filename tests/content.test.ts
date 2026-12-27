@@ -6,7 +6,9 @@ import { AID, CASES, CASE_BY_ID } from '../src/content/clinic'
 import { LABS, LAB_BY_ID } from '../src/content/labs'
 import { LESSONS } from '../src/content/lessons'
 import { FILMS } from '../src/video/films'
-import { VIDEO_META, VIDEOS } from '../src/video/meta'
+import { stateAt } from '../src/video/state'
+import { tone } from '../src/video/tone'
+import { SHELVES, VIDEO_META, VIDEOS } from '../src/video/meta'
 import timing from '../src/video/timing.json'
 
 const T = timing as Record<string, { at: number[]; end: number }>
@@ -46,6 +48,47 @@ describe('图谱', () => {
 })
 
 describe('影片', () => {
+  it('每一部都在且只在一个分区里，登记和画面一一对应', () => {
+    expect(new Set(VIDEOS.map(v => v.id)).size).toBe(VIDEOS.length)
+    expect(Object.keys(FILMS).sort()).toEqual(VIDEOS.map(v => v.id).sort())
+    for (const v of VIDEOS) expect(v.shelf ? SHELVES.some(s => s.id === v.shelf) : REGIONS.some(r => r.id === v.region), v.id).toBe(true)
+    for (const s of SHELVES) expect(VIDEOS.some(v => v.shelf === s.id), s.id).toBe(true)
+  })
+  it('跟着做：章节从头排到尾，每次去工作台要做的步骤都存在，而且一次比一次多', () => {
+    const L = VIDEOS.filter(v => v.shelf === 'build')
+    expect(L.length).toBeGreaterThan(0)
+    for (const v of L) {
+      const f = FILMS[v.id], lab = LAB_BY_ID.get(v.lab!)!
+      expect(lab, v.id).toBeTruthy()
+      expect(f.chapters![0].i).toBe(0)
+      f.chapters!.forEach((c, k) => { expect(c.i).toBeLessThan(f.beats.length); if (k) expect(c.i).toBeGreaterThan(f.chapters![k - 1].i) })
+      const to = f.beats.flatMap(b => (b.stop?.kind === 'bench' ? [b.stop] : []))
+      expect(to.length, v.id).toBeGreaterThan(1)
+      to.forEach((b, k) => { expect(b.lab).toBe(v.lab); expect(b.to).toBeGreaterThan(k ? to[k - 1].to : 0) })
+      expect(to[to.length - 1].to, v.id).toBeLessThanOrEqual(lab.steps.length)
+    }
+  })
+  it.each(VIDEOS.map(v => v.id))('%s：跳到任何一处互动，都还没做、做得完，也跳得过去', id => {
+    tone.muted = true
+    const f = FILMS[id]
+    f.beats.forEach(({ say, stop }, i) => {
+      if (!stop || stop.kind === 'choice' || stop.kind === 'bench' || !stop.until) return
+      const v = stateAt(f, i)
+      expect(stop.until(v), '跳到这里就已经过关：' + say).toBe(false)
+      if (stop.kind === 'tap') {
+        expect(stop.until(stateAt(f, i + 1)), '点“跳过”也过不去：' + say).toBe(true)
+        let can = ['millis', 'interrupt', 'state'].includes(id) // 这三部要等画面里的时机，在真实页面里播着查
+        for (let n = 0; n < 6; n++) for (const t of stop.targets) if (!t.ok || t.ok(v)) { t.set?.(v); if (stop.until('z' in v ? { ...v, z: 9 } : v)) can = true } // z：点完以后画面自己数的时间
+        expect(can, '怎么点都不过关：' + say).toBe(true)
+      }
+      if (stop.kind === 'play') {
+        const { key, min, max, step } = stop.ctl
+        let can = false
+        for (let q = min; q <= max + 1e-9; q += step) if (stop.until({ ...v, [key]: q })) can = true
+        expect(can, '怎么拖都不过关：' + say).toBe(true)
+      }
+    })
+  })
   it.each(VIDEOS.map(v => [v.id, v] as const))('%s：有画面、有配音、时间对得上', (id, v) => {
     const f = FILMS[id], t = T[id]
     expect(f).toBeTruthy()
@@ -57,6 +100,7 @@ describe('影片', () => {
     expect(existsSync(mp3)).toBe(true)
     expect(statSync(mp3).size / 8000).toBeCloseTo(t.end, 0) // 64 kbps
     expect(f.beats.filter(b => b.stop).length).toBeGreaterThan(0)
+    expect(f.poster.t, '封面串到下一段了').toBeLessThan((t.at[f.poster.i + 1] ?? t.end) - t.at[f.poster.i])
     for (const b of f.beats) {
       if (b.stop?.kind === 'choice') expect(b.stop.a).toBeLessThan(b.stop.o.length)
       if (b.stop?.kind === 'play') {
@@ -72,7 +116,7 @@ describe('影片', () => {
       }
     }
     for (const n of v.nodes) expect(NODE.has(n), n).toBe(true)
-    const [, kind, to] = v.next.match(/^(lab|node|case|clinic)-?(.*)$/)!
-    expect(kind === 'lab' ? LAB_BY_ID.has(to) : kind === 'node' ? NODE.has(to) : kind === 'case' ? CASE_BY_ID.has(to) : v.next === 'clinic', v.next).toBe(true)
+    const [, kind, to] = v.next.match(/^(lab|node|case|aid|clinic)-?(.*)$/)!
+    expect(kind === 'lab' ? LAB_BY_ID.has(to) : kind === 'node' ? NODE.has(to) : kind === 'case' ? CASE_BY_ID.has(to) : kind === 'aid' ? AID.some(a => a.id === to) : v.next === 'clinic', v.next).toBe(true)
   })
 })

@@ -1,10 +1,16 @@
 import { NODE, REGIONS } from '../brain/graph'
 
-export type VideoMeta = { id: string; title: string; line: string; nodes: string[]; next: string; nextName: string; region: string; color: string }
+export type VideoMeta = { id: string; title: string; line: string; nodes: string[]; next: string; nextName: string; region: string; color: string; /** 不讲单个知识点的片子，放在专门的架子上 */ shelf?: string; /** 跟着做的实验 */ lab?: string }
+export const SHELVES = [
+  { id: 'real', name: '真板子上手', note: '从下单，到焊好第一个点。', color: '#8a5a2b' },
+  { id: 'case', name: '硬件侦探', note: '先看现象，猜一猜凶手，再去诊所亲手修好。', color: '#23244a' },
+  { id: 'build', name: '跟着做', note: '看一章，去工作台做一步，再回来接着看。片子两分多钟，动手的时间另算。', color: '#d63f8c' },
+  { id: 'more', name: '更多器件', note: '入门以后，下一个想玩的东西。', color: '#4a7a1f' },
+]
 /** nodes 的第一个是主角，决定影片放在哪个脑区；next 是片尾去的地方 */
-const V = (id: string, title: string, line: string, nodes: string[], next: string, nextName: string): VideoMeta => {
+const V = (id: string, title: string, line: string, nodes: string[], next: string, nextName: string, more: Pick<VideoMeta, 'shelf' | 'lab'> = {}): VideoMeta => {
   const region = NODE.get(nodes[0])!.region
-  return { id, title, line, nodes, next, nextName, region, color: REGIONS.find(r => r.id === region)!.color }
+  return { id, title, line, nodes, next, nextName, region, color: (more.shelf ? SHELVES.find(s => s.id === more.shelf) : REGIONS.find(r => r.id === region))!.color, ...more }
 }
 export const VIDEOS: VideoMeta[] = [
   V('current', '电为什么会流动', '一圈看不见的传送带，和一根让它断掉的线。', ['voltage', 'loop'], 'lab-first-light', '去点亮第一颗灯'),
@@ -41,5 +47,25 @@ export const VIDEOS: VideoMeta[] = [
   V('project', '会自己浇水的花盆', '感知、判断、执行，再加两条线和一道保险。', ['project', 'state'], 'lab-plant', '去做自动浇花'),
   V('pcb', '从一团乱线到一块板子', '铜线是马路，天线要呼吸。', ['pcb'], 'node-pcb', '去读 PCB 这一课'),
   V('aiot', '让大模型长出手脚', '它负责想，你的代码负责守住底线。', ['aiot'], 'lab-ai-pal', '去做桌面小伙伴'),
+
+  V('buy', '第一次，该买什么', '一百块上下，买对五样东西。', ['esp32', 'breadboard', 'multimeter'], 'lab-first-light', '到货之前，先接一遍', { shelf: 'real' }),
+  V('port', '电脑认不出我的板子', '一根线，一颗小芯片，一个按钮。', ['toolchain', 'serial', 'debug'], 'aid-no-port', '看完整的排查清单', { shelf: 'real' }),
+  V('solder', '第一个焊点', '等到刚刚好，再把锡送上去。', ['pcb', 'multimeter'], 'node-pcb', '去读 PCB 这一课', { shelf: 'real' }),
+  V('sheet', '几十页的手册，只看三处', '电压、极限、引脚，老手都这样翻。', ['level', 'power'], 'node-level', '去读 3.3V 与 5V', { shelf: 'real' }),
+  V('lipo', '锂电池，别乱来', '最轻，最有劲，脾气也最大。', ['power', 'sleep'], 'lab-sleep', '去让作品省电', { shelf: 'real' }),
+  V('relay', '让小芯片，推动大家伙', 'MOS 管、H 桥和继电器，三个帮手怎么选。', ['transistor', 'power'], 'lab-fan', '去带动一台风扇', { shelf: 'real' }),
+
+  V('zero', '一联网，就变成零', '三个嫌疑人，一个借走了队伍的内鬼。', ['adc', 'esp32', 'wifi'], 'case-adc-zero', '去诊所，亲手修好', { shelf: 'case' }),
+  V('strap', '接上按键，它就不醒', '芯片睁眼的头一瞬间，发生了什么？', ['esp32', 'button'], 'case-wont-boot', '去诊所，亲手修好', { shelf: 'case' }),
+  V('ground', '两个电源，互不相识', '每个人都说自己没问题，那是谁在说谎？', ['power', 'transistor'], 'case-no-common', '去诊所，亲手修好', { shelf: 'case' }),
+  V('poison', '慢性中毒的引脚', '好好地用了两个星期，今天突然没了反应。', ['level', 'divider', 'ultrasonic'], 'case-five-volt', '去诊所，亲手修好', { shelf: 'case' }),
+
+  V('station', '跟着做：桌面气象站', '一个传感器，一块屏幕，你的第一件作品。', ['dht', 'i2c', 'oled'], 'lab-station', '回工作台，做完最后一步', { shelf: 'build', lab: 'station' }),
+  V('garden', '跟着做：会浇水的花盆', '给花请一个管家，再给管家上一道保险。', ['project', 'transistor', 'adc'], 'lab-plant', '回工作台，做完最后一步', { shelf: 'build', lab: 'plant' }),
+  V('pal', '跟着做：桌面 AI 小搭子', '它有脸，有心情，有耳朵，还有一个远处的大脑。', ['aiot', 'http', 'oled'], 'lab-ai-pal', '回工作台，做完最后一步', { shelf: 'build', lab: 'ai-pal' }),
+
+  V('mic', '让板子长出耳朵', '一秒钟量一万六千次，把声音变成数字。', ['aiot', 'adc'], 'lab-ai-pal', '去做桌面小搭子', { shelf: 'more' }),
+  V('camera', '让板子睁开眼睛', '多少个格子，才算看得清？', ['aiot', 'esp32'], 'node-aiot', '去读大模型这一课', { shelf: 'more' }),
+  V('stepper', '一步一步，转得刚刚好', '数着步子走，不用看也知道到了哪里。', ['servo', 'transistor'], 'lab-servo', '去和舵机比一比', { shelf: 'more' }),
 ]
 export const VIDEO_META: Record<string, VideoMeta> = Object.fromEntries(VIDEOS.map(v => [v.id, v]))

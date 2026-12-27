@@ -10,6 +10,7 @@ import { fmtFarad, fmtOhm, LED_COLORS, PARTS } from '../engine/parts'
 import { Sim } from '../engine/sim'
 import type { Inst } from '../engine/types'
 import { Icon } from '../ui/icons'
+import { VIDEOS } from '../video/meta'
 import { canPlace } from './aim'
 import { autoPlace } from './Bench'
 import { useTick } from './partViews'
@@ -121,12 +122,12 @@ export function CaseGuide({ k }: { k: Case }) {
     if (mem.current.since < 0) mem.current.since = S.sim.time
     if (S.sim.time - mem.current.since >= k.hold) { setWon(true); P.complete('case-' + k.id, [...k.nodes, 'debug'], ans ? 3 : 9, '修好了“' + k.title + '”') }
   }, [won, S.ver, m, ans])
-  const nxt = CASES[CASES.indexOf(k) + 1]
+  const nxt = CASES[CASES.indexOf(k) + 1], film = VIDEOS.find(v => v.next === 'case-' + k.id)
   return (
     <div className="guide case">
       <h1>{k.title}</h1>
       <blockquote>{k.symptom}</blockquote>
-      {won ? <div className="fin"><h2>修好了</h2><p>{k.answer}</p><p><b>带走这一条：</b>{k.lesson}</p><div className="row"><a className="btn" href="#clinic">回到诊所</a>{nxt && <a className="btn hot" href={'#case-' + nxt.id}>下一位：{nxt.title}</a>}</div></div> : <>
+      {won ? <div className="fin"><h2>修好了</h2><p>{k.answer}</p><p><b>带走这一条：</b>{k.lesson}</p><div className="row"><a className="btn" href="#clinic">回到诊所</a>{film && <a className="btn" href={'#video-' + film.id}>看这个案子的片子</a>}{nxt && <a className="btn hot" href={'#case-' + nxt.id}>下一位：{nxt.title}</a>}</div></div> : <>
         <p>先通电看现象，再动手。修好以后，这里会自动认出来。</p>
         <h2 className="sub">线索</h2>
         <ol className="clues">{k.clues.slice(0, open).map(c => <li key={c}>{c}</li>)}</ol>
