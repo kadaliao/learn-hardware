@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>分镜检查</title><link rel="stylesheet" href="../src/styles/base.css"><body style="margin:0;background:#222"><span style="font-family:Zhuque">字</span><div id="o" style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:1720px"></div>
+<script type="module">
+// 开发用：/scripts/sheet.html?f=pwm 渲染一部影片每一段的中间和结尾
+import '@fontsource-variable/red-hat-mono/index.css'
+import { FILMS } from '../src/video/films'
+import { render, timeline } from '../src/video/player'
+await Promise.all([document.fonts.load('40px Zhuque'), document.fonts.load('500 40px "Red Hat Mono Variable"')]); await document.fonts.ready
+const f = FILMS[new URLSearchParams(location.search).get('f')], { at, end } = timeline(f), v = { ...f.v }, m = {}, big = new OffscreenCanvas(860, 484), x = big.getContext('2d')
+let T = 0
+f.beats.forEach((b, i) => {
+  const e = at[i + 1] ?? end, d = e - at[i], shots = [at[i] + d * 0.5, e - 0.1]
+  for (let t = at[i]; t < e; t += 1 / 30) { T += 1 / 30; render(x, f, t, T, 1 / 30, v, m, 860, 484); if (shots.length && t >= shots[0] - 0.02) { shots.shift(); const c = document.createElement('canvas'); c.width = 860; c.height = 484; c.style.width = '100%'; const y = c.getContext('2d'); y.drawImage(big, 0, 0); y.fillStyle = '#fff'; y.font = '22px sans-serif'; y.fillText(`${i} ${b.say.slice(0, 34)}`, 12, 470); o.append(c) } }
+  if (b.stop) Object.assign(v, f.solved)
+})
+document.title = 'ready'
+</script>

@@ -1,0 +1,28 @@
+.map { position: relative; flex: 1; min-height: calc(100dvh - 58px); overflow: hidden; }
+.map-scroll { position: absolute; right: 0; top: 0; width: min(calc(100vw - 236px), calc((100dvh - 62px) * 1.4)); right: max(8px, calc((100vw - 236px - (100dvh - 62px) * 1.4) / 2)); }
+.brain { position: relative; } .brain canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cortex { position: absolute; inset: 0; background: var(--foam-deep); mask-size: 100% 100%; -webkit-mask-size: 100% 100%; opacity: .74; }
+.brain ul { position: absolute; inset: 0; pointer-events: none; }
+.brain li { position: absolute; width: 0; height: 0; }
+.brain li button { pointer-events: auto; position: absolute; left: 0; top: 0; transform: translate(-50%, -19px); padding: 33px 8px 2px; min-width: 44px; white-space: nowrap; font-size: clamp(13px, 1.12vw, 15.5px); line-height: 1.25; color: #6a3f57; }
+.brain li span { position: relative; left: var(--dx); top: var(--dy); text-shadow: 0 0 3px var(--foam-light), 0 0 3px var(--foam-light), 0 0 5px var(--foam-light), 0 0 7px var(--foam-light); }
+.brain li .in { color: var(--ink); font-weight: 600; } .brain li .on span, .brain li button:hover span, .brain li button:focus-visible span { background: var(--ink); color: #fff; text-shadow: none; padding: 2px 7px; border-radius: 3px; margin: 0 -7px; }
+.brain li .next { color: var(--ink); font-weight: 600; } .brain li .next span { background: var(--volt); text-shadow: none; padding: 2px 7px; border-radius: 3px; }
+.pitch { position: absolute; left: 26px; bottom: 30px; width: min(350px, 30vw); z-index: 2; }
+.pitch h1 { font: 400 clamp(38px, 4.3vw, 64px)/1.12 var(--display); } .pitch p { margin: 12px 0 17px; }
+.legend { position: absolute; left: 26px; top: 24px; display: grid; gap: 4px; font-size: 15px; } .legend li { display: flex; align-items: center; gap: 9px; } .legend i { width: 20px; height: 5px; border-radius: 2px; position: relative; } .legend i::after { content: ""; position: absolute; right: -4px; top: -2px; width: 9px; height: 9px; background: #17182b; border-radius: 1.5px; } .legend .num { color: var(--ink-2); font-size: 14px; }
+.ncard { position: absolute; right: 18px; top: 14px; width: 306px; max-height: calc(100% - 28px); overflow: auto; background: var(--silk); padding: 18px 20px 20px; border-radius: 7px; border-top: 8px solid var(--c); z-index: 5; box-shadow: 0 12px 34px rgb(120 40 70 / .28); }
+.ncard h2 { font: 400 29px/1.25 var(--display); padding-right: 30px; } .ncard .x { position: absolute; right: 11px; top: 15px; padding: 6px; } .ncard .hook { margin: 4px 0 12px; }
+.grow { height: 9px; border-radius: 5px; background: var(--foam-light); overflow: hidden; } .grow i { display: block; height: 100%; background: var(--c); border-radius: 5px; } .ncard .btn { margin: 13px 0 6px; width: 100%; }
+.ncard ul { margin-top: 8px; } .ncard li a { display: flex; gap: 10px; align-items: center; padding: 6px 0; text-decoration: none; } .ncard li a:hover { text-decoration: underline; text-underline-offset: 3px; } .ncard li b { font: 400 19px/1 var(--display); color: var(--ink-2); }
+.drag { display: none; }
+@media (max-width: 1020px), (max-height: 620px) {
+  .drag { display: block; order: 2; text-align: center; font-size: 14px; color: var(--ink-2); }
+  .map { min-height: 0; overflow: visible; display: flex; flex-direction: column; padding-bottom: 40px; }
+  .map-scroll { position: static; width: 100%; overflow-x: auto; order: 2; padding-bottom: 6px; } .map-scroll .brain { width: max(100%, 880px); }
+  .brain li button { font-size: 14px; }
+  .pitch { position: static; width: auto; padding: 18px 16px 10px; order: 1; } .pitch h1 { font-size: 40px; } .pitch h1 br { display: none; }
+  .legend { position: static; order: 3; padding: 14px 16px; grid-template-columns: 1fr 1fr; }
+  .ncard { position: fixed; left: 10px; right: 10px; bottom: 10px; top: auto; width: auto; max-height: 66dvh; z-index: 30; }
+}
+@media (min-width: 881px) { .drag { display: none; } }
