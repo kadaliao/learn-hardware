@@ -40,6 +40,7 @@ function openEye() {
       media = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 960 } } })
       if (off) return media.getTracks().forEach(t => t.stop())
       v.srcObject = media; await v.play()
+      if (off) return
       senses.eye = (w, h) => {
         if (!v.videoWidth) return null
         if (c.width !== w || c.height !== h) { c.width = w; c.height = h }
@@ -53,11 +54,19 @@ function openEye() {
   return () => { off = true; senses.eye = null; media?.getTracks().forEach(t => t.stop()); v.srcObject = null }
 }
 
+/** 换页时 React 会先画完新页面再清理，新页面重的话要一两秒。所以地址一变就先关，不等它（捕获阶段，排在路由前面） */
+function hold(open: () => () => void) {
+  const shut = open(); let done = false
+  const close = () => { if (done) return; done = true; removeEventListener('hashchange', close, true); shut() }
+  addEventListener('hashchange', close, true)
+  return close
+}
+
 /** 只有用户选了“电脑的麦克风 / 摄像头”，而且通着电，才会打开；断电、换选项、离开页面，马上关掉 */
 export function Senses() {
   const S = useLab(), live = (type: string, key: string) => S.running && S.circuit.parts.some(p => p.type === type && p.props[key] === 'live')
   const ear = live('mic', 'src'), eye = live('camera', 'view')
-  useEffect(() => (ear ? openEar() : undefined), [ear])
-  useEffect(() => (eye ? openEye() : undefined), [eye])
+  useEffect(() => (ear ? hold(openEar) : undefined), [ear])
+  useEffect(() => (eye ? hold(openEye) : undefined), [eye])
   return null
 }
